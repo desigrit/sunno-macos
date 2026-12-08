@@ -46,6 +46,15 @@ private func checks() {
     defaults.removePersistentDomain(forName: suite)
     defaults.set(true, forKey: "deviceIsLoopback")
     expect(AppSettings(defaults: defaults).inputTarget.followDefault, "old system-audio settings migrate without a microphone fallback")
+    let combined = DeviceCatalog.combined
+    oldSettings.rememberInput(combined.target)
+    expect(AppSettings(defaults: defaults).inputTarget == combined.target
+           && combined.target.endpointID == nil && combined.target.index == nil && combined.target.followDefault,
+           "combined capture survives a relaunch without pinning either endpoint")
+    let catalog = DeviceCatalog()
+    catalog.select(combined.target)
+    expect(catalog.selected?.id == combined.id && combined.id != DeviceCatalog.defaultInput.id
+           && combined.id != DeviceCatalog.systemAudio.id, "the three capture choices have distinct identities")
     let inputs = InputSwitch()
     var sent: [BackendCommand] = []
     var committed: [AudioInputTarget] = []
@@ -103,6 +112,11 @@ private func checks() {
     expect(store.lines.count == 1 && store.wantedRunning && !store.isRunning,
            "recovery retains captions and keeps pause available")
     expect(store.problem?.severity == .info, "automatic recovery is informational, not a fatal error")
+    store.apply(event(["type": "input", "state": "ready", "wanted": true, "running": true]))
+    store.apply(event(["type": "input", "state": "partial", "wanted": true, "running": true,
+                       "target": targetWire(combined.target), "code": "output_denied", "message": "Microphone only."]))
+    store.apply(event(["type": "status", "state": "listening", "wanted": true, "running": true]))
+    expect(store.isRunning && store.problem?.code == "screen_denied", "a missing output keeps captions live and explains access")
     store.apply(event(["type": "input", "state": "ready", "wanted": true, "running": true]))
     expect(store.problem == nil && store.lines.count == 1, "healthy capture clears only the recovery notice")
     store.apply(event(["type": "input", "state": "failed", "wanted": true, "running": true,

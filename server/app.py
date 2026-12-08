@@ -173,7 +173,7 @@ def parse_args() -> tuple[Settings, argparse.Namespace]:
     parser = argparse.ArgumentParser(description="Offline live captioning server")
     parser.add_argument("--list-devices", action="store_true", help="list input devices and exit")
     parser.add_argument("--device", default=None, help="legacy input device index or name")
-    parser.add_argument("--input-kind", choices=("microphone", "loopback"), default=None)
+    parser.add_argument("--input-kind", choices=("microphone", "loopback", "combined"), default=None)
     parser.add_argument("--endpoint-id", default=None, help="stable Core Audio device UID")
     parser.add_argument("--device-name", default=None, help="remembered input name for migration")
     parser.add_argument("--follow-default", action="store_true", help="follow the macOS default input")

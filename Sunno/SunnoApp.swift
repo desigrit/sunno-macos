@@ -222,7 +222,7 @@ struct SunnoApp: App {
     }
 
     private func ensurePermission(for target: AudioInputTarget) async -> Bool {
-        if target.kind == "loopback" {
+        if target.kind == "loopback" || target.kind == "combined" {
             guard await confirmScreenCapturePermission() else { return false }
             guard CGPreflightScreenCaptureAccess() else {
                 _ = CGRequestScreenCaptureAccess()
@@ -230,7 +230,7 @@ struct SunnoApp: App {
                                     code: "screen_denied")
                 return false
             }
-            return true
+            if target.kind == "loopback" { return true }
         }
         let status = AVCaptureDevice.authorizationStatus(for: .audio)
         if status == .authorized { return true }
@@ -343,7 +343,8 @@ struct SunnoApp: App {
         lines.append("Unknown events  \(client.undecodableEvents)")
         lines.append("")
         lines.append("-- Capture --")
-        lines.append("Source          \(settings.deviceIsLoopback ? "system audio" : "microphone")")
+        let source = ["loopback": "system audio", "combined": "microphone and system audio"][settings.deviceKind] ?? "microphone"
+        lines.append("Source          \(source)")
         // Whether, never which. A capture device called "Headset (R-Phonak hearing aid)"
         // discloses that the user wears a hearing aid, which is health information arriving
         // through a field nobody thinks of as sensitive.
