@@ -68,10 +68,8 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(deviceName, forKey: Keys.deviceName) }
     }
 
-    /// Whether the remembered device is a system-audio source rather than a microphone. Kept
-    /// separately because the two are passed to the engine as different arguments.
-    @Published var deviceIsLoopback: Bool {
-        didSet { defaults.set(deviceIsLoopback, forKey: Keys.deviceIsLoopback) }
+    @Published var deviceKind: String {
+        didSet { defaults.set(deviceKind, forKey: Keys.deviceKind) }
     }
 
     @Published var deviceEndpointID: String? {
@@ -83,13 +81,16 @@ final class AppSettings: ObservableObject {
     }
 
     var inputTarget: AudioInputTarget {
-        AudioInputTarget(kind: deviceIsLoopback ? "loopback" : "microphone",
+        if deviceKind == "combined" {
+            return AudioInputTarget(kind: "combined", followDefault: true)
+        }
+        return AudioInputTarget(kind: deviceKind,
                          endpointID: deviceEndpointID, name: deviceName,
                          index: deviceIndex, followDefault: deviceFollowsDefault)
     }
 
     func rememberInput(_ target: AudioInputTarget) {
-        deviceIsLoopback = target.kind == "loopback"
+        deviceKind = target.kind
         deviceEndpointID = target.endpointID
         deviceFollowsDefault = target.followDefault
         deviceName = target.name
@@ -145,7 +146,8 @@ final class AppSettings: ObservableObject {
         let savedIndex = defaults.object(forKey: Keys.deviceIndex) as? Int ?? -1
         deviceIndex = savedIndex >= 0 ? savedIndex : nil
         deviceName = defaults.string(forKey: Keys.deviceName)
-        deviceIsLoopback = defaults.bool(forKey: Keys.deviceIsLoopback)
+        deviceKind = defaults.string(forKey: Keys.deviceKind)
+            ?? (defaults.bool(forKey: Keys.deviceIsLoopback) ? "loopback" : "microphone")
         deviceEndpointID = defaults.string(forKey: Keys.deviceEndpointID)
         deviceFollowsDefault = defaults.object(forKey: Keys.deviceFollowsDefault) as? Bool
             ?? (defaults.string(forKey: Keys.deviceName) == "System audio (this Mac)"
@@ -192,6 +194,7 @@ final class AppSettings: ObservableObject {
         static let selectedModel = "selectedModel"
         static let deviceIndex = "deviceIndex"
         static let deviceName = "deviceName"
+        static let deviceKind = "deviceKind"
         static let deviceIsLoopback = "deviceIsLoopback"
         static let deviceEndpointID = "deviceEndpointID"
         static let deviceFollowsDefault = "deviceFollowsDefault"

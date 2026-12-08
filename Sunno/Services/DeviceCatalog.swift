@@ -7,23 +7,24 @@ final class DeviceCatalog: ObservableObject {
     struct Device: Identifiable, Equatable {
         let index: Int
         let name: String
-        let isLoopback: Bool
+        let kind: String
         let isDefault: Bool
         var endpointID: String?
         var followsDefault = false
-        var isSystemAudio = false
-        var id: String { followsDefault ? "default-input" : endpointID ?? "\(isLoopback ? "out" : "in")-\(index)" }
+        var id: String { followsDefault ? "default-\(kind)" : endpointID ?? "\(kind)-\(index)" }
         var target: AudioInputTarget {
-            AudioInputTarget(kind: isLoopback ? "loopback" : "microphone",
+            AudioInputTarget(kind: kind,
                              endpointID: endpointID, name: followsDefault ? nil : name,
-                             index: followsDefault ? nil : index, followDefault: followsDefault || isSystemAudio)
+                             index: followsDefault ? nil : index, followDefault: followsDefault || kind == "loopback")
         }
     }
 
+    static let combined = Device(index: -1, name: "Default input + system audio",
+        kind: "combined", isDefault: true, followsDefault: true)
     static let defaultInput = Device(index: -1, name: "macOS default (Input)",
-        isLoopback: false, isDefault: true, followsDefault: true)
+        kind: "microphone", isDefault: true, followsDefault: true)
     static let systemAudio = Device(index: -1, name: "System audio (this Mac)",
-        isLoopback: true, isDefault: true, endpointID: "system-audio", isSystemAudio: true)
+        kind: "loopback", isDefault: true, endpointID: "system-audio")
 
     @Published private(set) var inputs: [Device] = []
     @Published private(set) var outputs: [Device] = [systemAudio]
@@ -48,6 +49,7 @@ final class DeviceCatalog: ObservableObject {
     }
 
     func select(_ target: AudioInputTarget) {
+        if target.kind == "combined" { select(Self.combined); return }
         if target.kind == "loopback" { select(Self.systemAudio); return }
         if target.followDefault { select(Self.defaultInput); return }
         if let found = inputs.first(where: { $0.endpointID == target.endpointID && target.endpointID != nil }) {
@@ -88,7 +90,7 @@ final class DeviceCatalog: ObservableObject {
             guard generation == refreshGeneration, (response as? HTTPURLResponse)?.statusCode == 200 else { return }
             let payload = try JSONDecoder().decode(Payload.self, from: data)
             inputs = payload.devices.filter { !($0.loopback ?? false) }.map {
-                Device(index: $0.index, name: $0.name, isLoopback: false,
+                Device(index: $0.index, name: $0.name, kind: "microphone",
                        isDefault: $0.isDefaultInput ?? false, endpointID: $0.endpointID)
             }
             // ScreenCaptureKit captions the Mac as a whole, not a particular output device.

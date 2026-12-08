@@ -58,6 +58,7 @@ jobs:
       - name: Capture supervisor and control integration
         run: |
           python tests/test_app_startup.py
+          python tests/test_combined_capture.py
           python tests/test_capture_recovery.py
           python tests/test_audio_switching_observer.py
       - name: Incremental recognition and background correction checks

@@ -297,7 +297,11 @@ installed and the app carries no encoder of its own.
 
 ## System audio
 
-Input switching now keeps the speech engine, captions and active recording alive.
+Choose **Default input + system audio** in the audio menu to caption both sides of a call.
+Sunno mixes your default microphone and audio playing on your Mac into one transcript.
+If you record, the recording includes the same mix.
+
+Input switching keeps the speech engine, captions and active recording alive.
 Choose `macOS default (Input)` to follow the Mac's default microphone, or select a
 named microphone to pin that device. System audio remains `System audio (this Mac)`
 because it captures application audio, not one output device. See

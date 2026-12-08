@@ -71,6 +71,8 @@ struct CommandBar: View {
 
     private var devicePicker: some View {
         Menu {
+            Button(DeviceCatalog.combined.name) { onSelectDevice(DeviceCatalog.combined) }
+            Divider()
             Button(DeviceCatalog.defaultInput.name) { onSelectDevice(DeviceCatalog.defaultInput) }
             if devices.inputs.isEmpty {
                 Text("No microphones found")

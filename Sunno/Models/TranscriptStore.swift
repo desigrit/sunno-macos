@@ -242,7 +242,8 @@ final class TranscriptStore: ObservableObject {
                 // Do not offer that source's permission settings for a failed switch.
                 let code: String? = event.state == "failed" && isRunning ? nil
                     : event.code == "capture_denied"
-                        ? (event.target?.kind == "loopback" ? "screen_denied" : "mic_denied") : event.code
+                        ? (event.target?.kind == "loopback" ? "screen_denied" : "mic_denied")
+                        : event.code == "output_denied" ? "screen_denied" : event.code
                 problem = Problem(message: message, code: code,
                     severity: event.state == "opening" || event.state == "recovering" || isRunning ? .info : .warning)
             }
