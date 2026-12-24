@@ -52,3 +52,10 @@ Apple's [time-indexed preset](https://developer.apple.com/documentation/speech/s
 ### What I would optimize first
 
 If early words are slow across all engines, measure conditioning, slice size and voice detection before replacing a model. If early words are quick but corrections lag, first compare the two reviewers and inspect expired jobs. If the live text is correct yet jumps around, test a short stable prefix with an explicitly provisional tail. If only the GPU variants improve on the Max, prioritize a Metal runtime. If none of the alternatives preserves conversation accuracy, retain the full reference and work on segmentation and draft cadence first.
+
+
+## Brief replies and the first draft
+
+The [timed Mac replay](https://github.com/desigrit/sunno-macos/actions/runs/51566320192) separated “you know” at the end of a public interview into its own 960 ms window. The streaming model kept both words. The Whisper review recorded zero encoder and prediction time. WhisperKit [defaults to a one-second tail guard](https://github.com/argmaxinc/argmax-oss-swift/blob/1e2a163736dfa5a198e637ae44c114e1c6d5cc2d/Sources/WhisperKit/Core/Configurations.swift#L208) and [checks it before entering the first window](https://github.com/argmaxinc/argmax-oss-swift/blob/1e2a163736dfa5a198e637ae44c114e1c6d5cc2d/Sources/WhisperKit/Core/TranscribeTask.swift#L113-L117). This also affects a first draft with 700 ms of audio.
+
+All Beta Whisper paths allow the first decode of a short window, keep the normal speech and confidence checks, and preserve the original tail guard on longer clips. The control uses Sunno’s usual cadence with this same short-window fix. Check brief replies and false words on silence together. A fast empty response can hide missing speech.

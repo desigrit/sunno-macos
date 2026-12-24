@@ -118,6 +118,12 @@ jobs:
           for key in report["meta"]["methods"]:
               row = report["summary"][key]
               assert row["issues"] == 0 and row["predict_ms"] is not None, key
+          for run in report["runs"]:
+              finals = [e for clip in run["clips"] for e in clip["events"]
+                        if e["type"] == "inference" and e["phase"] == ("review" if run["id"] == "zip-whisper" else "final")]
+              short = [e for e in finals if 0 < e["samples"] <= 16000]
+              assert short and all(e["stages"]["encoder_ms"] > 0 and e["stages"]["predict_ms"] > 0
+                                   for e in short), (run["id"], short)
           hybrid = report["summary"]["zip-whisper"]
           assert hybrid["reviewed"] == hybrid["expected_reviews"] > 0
           PY

@@ -276,6 +276,13 @@ func handle(_ request: Request, audio: [Float]) async -> Reply {
             language: request.language,
             temperature: request.temperature ?? 0
         )
+        // WhisperKit only enters its decode loop while seek < end - windowPadding.
+        // Its one-second tail guard skips an entire short, VAD-confirmed utterance
+        // (and the first live draft). Permit the initial window without opening
+        // a second pass on trailing silence. Only the Beta sends computeProfile.
+        if request.computeProfile != nil, !audio.isEmpty, audio.count <= WhisperKit.sampleRate {
+            options.windowClipTime = Float(audio.count - 1) / Float(WhisperKit.sampleRate)
+        }
         let previousFilters = whisper.textDecoder.logitsFilters
         if let prompt = request.prompt, let tokenizer = whisper.tokenizer {
             options.promptTokens = tokenizer.encode(text: " " + prompt)
