@@ -1,0 +1,50 @@
+name: Sunno Beta validation
+on:
+  push:
+    branches: [codex/sunno-beta]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: beta-validation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apple-silicon:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Build native English recognizers
+        run: |
+          test "$(uname -m)" = arm64
+          swift --version
+          swift build -c release --package-path beta-service
+          swift build -c release --package-path apple-speech-service
+      - name: Check framed service and streaming inference
+        run: |
+          python -m pip install numpy
+          python - <<'PY'
+          import subprocess, tempfile, wave, numpy as np
+          from server.asr_whisperkit import _exchange
+          with tempfile.TemporaryDirectory() as temp:
+              with wave.open('tests/fixtures/edacc/EDACC-C06-A-6.wav') as wav:
+                  assert wav.getframerate() == 32000
+                  pcm = np.frombuffer(wav.readframes(wav.getnframes()), dtype='<i2')[::2] / 32768
+              for model in ('eou','nemotron','tdt'):
+                  with subprocess.Popen(['beta-service/.build/release/beta-service'], stdin=-1, stdout=-1) as p:
+                      print(_exchange(p, {'op':'probe'}), flush=True)
+                      print(_exchange(p, {'op':'load','model':model,'path':temp}), flush=True)
+                      n = 3200 if model != 'tdt' else len(pcm)
+                      results = [_exchange(p, {'op':'transcribe','final':i+n>=len(pcm)}, pcm[i:i+n])['text']
+                                 for i in range(0, len(pcm), n)]
+                      print(model, results[-1], flush=True)
+                      assert results[-1].strip()
+                      assert model == 'tdt' or any(results[:-1])
+                      _exchange(p, {'op':'reset'})
+          PY
+

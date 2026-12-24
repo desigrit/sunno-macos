@@ -76,6 +76,9 @@ final class NativeSpeech {
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: identifier)) else {
             throw ServiceError(message: "This Mac does not support the selected speech language.")
         }
+        if ProcessInfo.processInfo.environment["SUNNO_PROGRESSIVE"] == "1" {
+            return SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
+        }
         return SpeechTranscriber(locale: locale, transcriptionOptions: [],
                                  reportingOptions: [.volatileResults], attributeOptions: [])
     }

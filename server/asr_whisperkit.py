@@ -189,7 +189,8 @@ class WhisperKitEngine:
     asks for them because that is what the per-word shading needs.
     """
 
-    def __init__(self, settings: "Settings", *, cancelled: threading.Event | None = None) -> None:
+    def __init__(self, settings: "Settings", *, cancelled: threading.Event | None = None,
+                 compute_profile: str | None = None) -> None:
         self.settings = settings
         self._language = settings.language or 'en'
         self._closed = threading.Event()
@@ -223,6 +224,7 @@ class WhisperKitEngine:
         try:
             reply = self._call({
                 "op": "load",
+                "computeProfile": compute_profile,
                 "model": settings.model_size,
                 "download_base": str(weights_root()),
             })
@@ -276,6 +278,7 @@ class WhisperKitEngine:
             },
             audio,
         )
+        self.last_stages = reply.get("stages") or {}
         if not reply.get("ok"):
             raise WhisperKitServiceError(reply.get("error", "decode failed"))
 
