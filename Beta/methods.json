@@ -1,0 +1,17 @@
+[
+  {"id":"control","name":"Whisper large-v3","detail":"Current Sunno timing and full-phrase decoding. This is the accuracy reference.","engine":"large-v3"},
+  {"id":"split","name":"Whisper · Split","detail":"Allow the Neural Engine for audio and the GPU for text. Both can use the CPU.","engine":"large-v3","compute":"split"},
+  {"id":"gpu","name":"Whisper · GPU","detail":"Allow CPU and GPU for both stages. Compare sustained speed on Pro and Max chips.","engine":"large-v3","compute":"gpu"},
+  {"id":"window","name":"Whisper · Rolling","detail":"Reuse an agreed prefix when drafts overlap. Recheck the complete phrase at the end.","engine":"large-v3","rolling":true},
+  {"id":"turbo","name":"Whisper Turbo","detail":"Use a shallower decoder for both live text and completed phrases.","engine":"large-v3-v20240930"},
+  {"id":"zip","name":"Zipformer","detail":"Stream English in small steps on the CPU. A lightweight baseline.","engine":"stream-en"},
+  {"id":"zip-whisper","name":"Zipformer + Whisper","detail":"Stream on the CPU while large-v3 reviews completed phrases in the background.","engine":"stream-en","review":"large-v3"},
+  {"id":"eou","name":"Parakeet Live","detail":"Process new audio in 160 ms chunks with a small English transducer.","engine":"eou"},
+  {"id":"eou-tdt","name":"Parakeet Live + TDT","detail":"Review fast Parakeet captions with the larger English Parakeet TDT v2.","engine":"eou","review":"tdt"},
+  {"id":"eou-whisper","name":"Parakeet Live + Whisper","detail":"Review the complete phrase with large-v3 while live Parakeet keeps listening.","engine":"eou","review":"large-v3"},
+  {"id":"nemotron","name":"Nemotron Live","detail":"Carry acoustic context across 560 ms chunks with NVIDIA’s streaming model.","engine":"nemotron"},
+  {"id":"nemotron-whisper","name":"Nemotron + Whisper","detail":"Review Nemotron’s streaming text with one large-v3 pass per phrase.","engine":"nemotron","review":"large-v3"},
+  {"id":"apple","name":"Apple Speech","detail":"Use on-device Apple Speech with Sunno’s current live settings. Requires macOS 26.","engine":"apple"},
+  {"id":"progressive","name":"Apple Speech · Fast","detail":"Ask Apple Speech for early, revisable words. Requires macOS 26.","engine":"apple","fast":true},
+  {"id":"apple-whisper","name":"Apple Fast + Whisper","detail":"Use early Apple results and a full large-v3 review. Requires macOS 26.","engine":"apple","fast":true,"review":"large-v3"}
+]

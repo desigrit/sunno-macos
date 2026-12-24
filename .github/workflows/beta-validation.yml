@@ -1,0 +1,160 @@
+name: Sunno Beta validation
+on:
+  pull_request:
+    paths:
+      - 'Beta/**'
+      - 'beta-service/**'
+      - 'tests/test_beta.py'
+      - 'tests/swift/BetaRender.swift'
+      - '.github/workflows/beta-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: beta-native-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  apple-silicon:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Compile Beta and render the native controls
+        run: |
+          swiftc -parse-as-library -swift-version 5 -target arm64-apple-macos14.0 Beta/App.swift -o "$RUNNER_TEMP/SunnoBeta"
+          swiftc -D BETA_RENDER -swift-version 5 -target arm64-apple-macos14.0 Beta/App.swift tests/swift/BetaRender.swift -o "$RUNNER_TEMP/preview"
+          "$RUNNER_TEMP/preview"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beta-checks
+          path: beta-checks/*.png
+          retention-days: 1
+      - name: Build native English recognizers
+        run: |
+          test "$(uname -m)" = arm64
+          swift --version
+          swift build -c release --package-path beta-service
+          swift build -c release --package-path apple-speech-service
+      - name: Check framed service and streaming inference
+        run: |
+          python -m pip install numpy
+          python tests/seed_beta_models.py CoreML
+          python - <<'PY'
+          import subprocess, tempfile, wave, pathlib, numpy as np
+          from server.asr_whisperkit import _exchange
+          cache = pathlib.Path.home()/'Library/Application Support/Sunno Beta/CoreML'
+          cache.mkdir(parents=True,exist_ok=True)
+          if cache.is_dir():
+              temp = str(cache)
+              with wave.open('tests/fixtures/edacc/EDACC-C06-A-6.wav') as wav:
+                  assert wav.getframerate() == 32000
+                  pcm = np.frombuffer(wav.readframes(wav.getnframes()), dtype='<i2')[::2] / 32768
+              for model in ('eou','nemotron','tdt'):
+                  with subprocess.Popen(['beta-service/.build/release/beta-service'], stdin=-1, stdout=-1) as p:
+                      print(_exchange(p, {'op':'probe'}), flush=True)
+                      print(_exchange(p, {'op':'load','model':model,'path':temp}), flush=True)
+                      n = 3200 if model != 'tdt' else len(pcm)
+                      results = [_exchange(p, {'op':'transcribe','final':i+n>=len(pcm)}, pcm[i:i+n])['text']
+                                 for i in range(0, len(pcm), n)]
+                      print(model, results[-1], flush=True)
+                      assert results[-1].strip()
+                      assert model == 'tdt' or any(results[:-1])
+                      _exchange(p, {'op':'reset'})
+          PY
+
+      - name: Run actual captions through the timed replay path
+        run: |
+          python -m pip install av onnxruntime sherpa-onnx huggingface_hub soxr
+          python tests/test_beta.py
+          python - <<'PY'
+          from server.asr_apple import supported_locales
+          import json, pathlib, subprocess, sys
+          available = supported_locales("apple-speech")
+          if any(language.startswith("en") for language in available):
+              subprocess.run([sys.executable, "-m", "Beta.run", "--suite", "smoke", "--methods", "apple", "progressive",
+                              "--output", "speech-check"], check=True)
+              data = json.loads(next(pathlib.Path("speech-check").glob("*/results.json")).read_text())
+              for key in ("apple", "progressive"):
+                  assert data["summary"][key]["issues"] == 0
+          else:
+              print("::notice::The hosted Mac has no supported English Apple Speech asset. Test these methods on physical hardware.")
+          PY
+          python -m Beta.run --suite smoke --methods zip eou-tdt nemotron --output bench-run
+          python - <<'PY'
+          import json, pathlib
+          r = json.loads(next(pathlib.Path("bench-run").glob("*/results.json")).read_text())
+          for key in ("zip", "eou-tdt", "nemotron"):
+              assert r["summary"][key]["issues"] == 0, r["summary"][key]
+          assert r["summary"]["eou-tdt"]["reviewed"] > 0
+          print(r["summary"])
+          PY
+
+  whisper-paths:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Exercise real Core ML models on timed speech
+        run: |
+          python -m pip install numpy av onnxruntime soxr sherpa-onnx huggingface_hub
+          swift build -c release --package-path whisperkit-service --force-resolved-versions
+          python tests/seed_beta_models.py whisperkit
+          python -m Beta.run --suite smoke --methods control window split gpu turbo zip-whisper --output whisper-results
+          python - <<'PY'
+          import json, pathlib
+          report = json.loads(next(pathlib.Path('whisper-results').glob('*/results.json')).read_text())
+          for trial in report["runs"]:
+              print(trial["id"], trial["status"], trial.get("message"), report["summary"].get(trial["id"]))
+          for key in report["meta"]["methods"]:
+              row = report["summary"][key]
+              assert row["predict_ms"] is not None, key
+              if key != "zip-whisper":
+                  assert row["issues"] == 0, key
+          for run in report["runs"]:
+              phase = "review" if run["id"] == "zip-whisper" else "final"
+              finals = [e for clip in run["clips"] for e in clip["events"]
+                        if e["type"] == "inference" and e["phase"] == phase]
+              short = [e for e in finals if 0 < e["samples"] <= 16000]
+              assert short and all(e["stages"]["encoder_ms"] > 0 and e["stages"]["predict_ms"] > 0
+                                   for e in short), (run["id"], short)
+
+          # The large model can decline a real, brief "you know" even after decoding.
+          # Test both contracts. The long phrase must get a real correction. A blank
+          # short review must keep the correct live words and still appear in issues.
+          from Beta.engines import words
+          hybrid = report["summary"]["zip-whisper"]
+          clips = next(r for r in report["runs"] if r["id"] == "zip-whisper")["clips"]
+          blanks = 0
+          for clip in clips:
+              events = clip["events"]
+              for event in events:
+                  if event["type"] != "review_empty":
+                      continue
+                  uid = event["id"]
+                  same = [e for e in events if e.get("id") == uid]
+                  assert any(e["type"] == "inference" and e["phase"] == "review"
+                             and 0 < e["samples"] <= 16000 for e in same)
+                  assert any(e["type"] == "final" and words(e["text"]) == ["you","know"] for e in same)
+                  assert not any(e["type"] == "correction" for e in same)
+                  assert words(clip["final"])[-2:] == words(clip["reference"])[-2:] == ["you","know"]
+                  blanks += 1
+          assert hybrid["issues"] == blanks <= 1
+          assert hybrid["reviewed"] > 0 and hybrid["reviewed"] + blanks == hybrid["expected_reviews"]
+          assert hybrid["wer"] < hybrid["initial"]
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: whisper-results
+          path: whisper-results/
+          retention-days: 1

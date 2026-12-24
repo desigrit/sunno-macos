@@ -23,6 +23,7 @@ import CoreML
 
 struct Request: Decodable {
     let op: String
+    var computeProfile: String?
     var model: String?
     /// Where weights live. WhisperKit defaults to ~/Documents/huggingface, which puts several
     /// gigabytes in the folder a person keeps their own files in; the caller passes the app's
@@ -42,7 +43,7 @@ struct Request: Decodable {
     var compressionRatioThreshold: Float?
 
     enum CodingKeys: String, CodingKey {
-        case op, model, samples, language, prompt, temperature
+        case op, model, computeProfile, samples, language, prompt, temperature
         case wordTimestamps = "word_timestamps"
         case downloadBase = "download_base"
         case noSpeechThreshold = "no_speech_threshold"
@@ -66,6 +67,7 @@ struct Reply: Encodable {
     /// WhisperKit exposes it directly, so `asr.py`'s mapping needs no re-derivation.
     var avgLogprob: Float?
     var words: [WordOut]?
+    var stages: [String: Double]?
     var decodeMs: Double?
     var model: String?
     /// Which part of the chip each stage runs on, so a diagnostics report can say rather
@@ -82,7 +84,7 @@ struct Reply: Encodable {
     var probability: Float?
 
     enum CodingKeys: String, CodingKey {
-        case ok, error, text, words, model, progress, available, language, probability
+        case ok, error, stages, text, words, model, progress, available, language, probability
         case avgLogprob = "avg_logprob"
         case decodeMs = "decode_ms"
         case computeUnits = "compute_units"
@@ -173,18 +175,20 @@ func downloadBaseURL(_ request: Request) -> URL? {
 }
 
 @MainActor
-func load(_ model: String, base: URL?) async throws {
-    // The defaults already spread the work across the chip, and the `load` reply reports
-    // exactly how rather than leaving it to a comment to drift. Measured on an M1 Max:
-    //
-    //     mel            cpu+gpu
-    //     audio_encoder  cpu+ane
-    //     text_decoder   cpu+ane
-    //
-    // Left alone rather than pinned to something narrower. Core ML picks per operation and
-    // per chip generation, and overriding it here would mean re-deriving that choice for
-    // every Mac rather than letting the runtime do what it is for.
-    let compute = ModelComputeOptions()
+// These constrain allowed units. Core ML can still place individual operations on the CPU.
+func computeOptions(_ profile: String?) -> ModelComputeOptions {
+    switch profile {
+    case "split":
+        return ModelComputeOptions(audioEncoderCompute: .cpuAndNeuralEngine,
+                                   textDecoderCompute: .cpuAndGPU)
+    case "gpu":
+        return ModelComputeOptions(audioEncoderCompute: .cpuAndGPU, textDecoderCompute: .cpuAndGPU)
+    default: return ModelComputeOptions()
+    }
+}
+
+@MainActor
+func load(_ model: String, base: URL?, compute: ModelComputeOptions) async throws {
     guard let base else {
         throw NSError(domain: "Sunno", code: 1,
                       userInfo: [NSLocalizedDescriptionKey: "The model cache is unavailable. Retry model setup."])
@@ -239,8 +243,8 @@ func handle(_ request: Request, audio: [Float]) async -> Reply {
             return Reply(ok: false, error: "load needs a model")
         }
         do {
-            try await load(model, base: downloadBaseURL(request))
-            let options = ModelComputeOptions()
+            let options = computeOptions(request.computeProfile)
+            try await load(model, base: downloadBaseURL(request), compute: options)
             return Reply(ok: true, model: model,
                          computeUnits: describe(options.textDecoderCompute),
                          computeDetail: [
@@ -272,6 +276,13 @@ func handle(_ request: Request, audio: [Float]) async -> Reply {
             language: request.language,
             temperature: request.temperature ?? 0
         )
+        // WhisperKit only enters its decode loop while seek < end - windowPadding.
+        // Its one-second tail guard skips an entire short, VAD-confirmed utterance
+        // (and the first live draft). Permit the initial window without opening
+        // a second pass on trailing silence. Only the Beta sends computeProfile.
+        if request.computeProfile != nil, !audio.isEmpty, audio.count <= WhisperKit.sampleRate {
+            options.windowClipTime = Float(audio.count - 1) / Float(WhisperKit.sampleRate)
+        }
         let previousFilters = whisper.textDecoder.logitsFilters
         if let prompt = request.prompt, let tokenizer = whisper.tokenizer {
             options.promptTokens = tokenizer.encode(text: " " + prompt)
@@ -309,8 +320,20 @@ func handle(_ request: Request, audio: [Float]) async -> Reply {
                 WordOut(word: $0.word, probability: $0.probability, start: $0.start, end: $0.end)
             }
 
+            var stages: [String: Double]?
+            if request.computeProfile != nil {
+                var values: [String: Double] = [:]
+                for segment in results {
+                    let t = segment.timings
+                    values["encoder_ms", default: 0] += t.encoding * 1000
+                    values["predict_ms", default: 0] += t.decodingPredictions * 1000
+                    values["decode_ms", default: 0] += t.decodingLoop * 1000
+                    values["timestamps_ms", default: 0] += t.decodingWordTimestamps * 1000
+                }
+                stages = values
+            }
             return Reply(ok: true, text: text, avgLogprob: logprob,
-                         words: words.isEmpty ? nil : words,
+                         words: words.isEmpty ? nil : words, stages: stages,
                          decodeMs: Date().timeIntervalSince(started) * 1000,
                          model: loadedModel)
         } catch {
