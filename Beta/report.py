@@ -149,6 +149,25 @@ td:first-child,th:first-child{text-align:left}tr:hover{background:#8881}summary{
     for r in runs:
         if r["status"] != "ok":
             chunks.append(f"<p><strong>{escape(METHODS[r['id']]['name'])}</strong> · {escape(r['status'])} · {escape(r['message'])}</p>")
+    pc = meta.get("pc")
+    if pc:
+        chunks.append("<h2>Same interviews on your PC</h2>"
+                      f"<p>Whisper large-v3 on the Quadro RTX 8000 showed its first caption in <strong>{pc['first']:,.1f} ms</strong> "
+                      f"(p95 {pc['p95']:,.0f} ms). Stable words followed speech by {pc['lag']:,.0f} ms "
+                      f"(p95 {pc['lag95']:,.0f} ms). Settled p95 was {pc['settled']:,.0f} ms.</p>")
+        if rows:
+            chunks.append("<section><table><thead><tr><th>Mac method</th><th>First caption vs PC</th>"
+                          "<th>Stable word vs PC</th><th>Settled p95 vs PC</th></tr></thead><tbody>")
+            for key, row in sorted(rows.items(), key=lambda pair: pair[1]["first"] or float("inf")):
+                chunks.append(f"<tr><td>{escape(METHODS[key]['name'])}</td>")
+                for metric in ("first", "lag", "settled"):
+                    val = row[metric]
+                    diff = None if val is None else round(val - pc[metric])
+                    label = ("n/a" if diff is None else "Same" if diff == 0 else
+                             f"{abs(diff):,} ms {'faster' if diff < 0 else 'slower'}")
+                    chunks.append(f"<td>{label}</td>")
+                chunks.append("</tr>")
+            chunks.append("</tbody></table></section><p>Check the number of aligned words below. A method that omits words can look faster.</p>")
     table("Live captions", [("First · ms","first",0),("First p95","p95",0),("Match · ms","matching",0),
           ("Word lag · ms","lag",0),("Lag p95","lag95",0),("Draft diff %" if draft else "Final WER %","wer",2),("Issues","issues",0),("Next step","decision",0)])
     chunks.append("<p>Lower is better. First is the median delay from estimated speech onset to any text. Match requires a word from the opening four. Word lag measures when correctly recognized words stay visible after their aligned end in the read clips. P95 shows the slow end of the distribution.</p>")

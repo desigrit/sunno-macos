@@ -4,6 +4,17 @@ import SwiftUI
 @main struct BetaRender {
     @MainActor static func main() throws {
         _ = NSApplication.shared
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = folder.appendingPathComponent("Sunno Beta.app")
+        let files = folder.appendingPathComponent("Test Files")
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        let interviews = files.appendingPathComponent("Sunno Interviews.zip")
+        try Data().write(to: interviews)
+        precondition(TestKit.find(beside: app) == nil)
+        let config: [String: Any] = ["format": 1, "interviews_sha256": String(repeating: "a", count: 64)]
+        try JSONSerialization.data(withJSONObject: config).write(to: files.appendingPathComponent("Sunno Test.json"))
+        precondition(TestKit.find(beside: app)?.interviews == interviews)
         let session = Session()
         precondition(session.methods.count == 15 && session.issue.isEmpty)
         let out = URL(fileURLWithPath: "beta-checks")

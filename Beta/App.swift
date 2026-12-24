@@ -14,6 +14,27 @@ struct Method: Identifiable, Decodable {
     }
 }
 
+struct TestKit {
+    let interviews: URL
+    let key: String
+
+    static func find(beside app: URL) -> TestKit? {
+        let directory = app.deletingLastPathComponent().appendingPathComponent("Test Files")
+        let settings = directory.appendingPathComponent("Sunno Test.json")
+        let interviews = directory.appendingPathComponent("Sunno Interviews.zip")
+        let files = FileManager.default
+        guard files.isReadableFile(atPath: interviews.path),
+              let info = try? settings.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+              info.isRegularFile == true, (info.fileSize ?? .max) <= 8192,
+              let data = try? Data(contentsOf: settings),
+              let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              config["format"] as? Int == 1, let digest = config["interviews_sha256"] as? String,
+              digest.count == 64, digest.allSatisfy({ $0.isHexDigit }) else { return nil }
+        let build = Bundle.main.object(forInfoDictionaryKey: "SunnoReleaseVersion") as? String ?? ""
+        return TestKit(interviews: interviews, key: "completed.\(build).\(digest)")
+    }
+}
+
 struct Caption: Equatable {
     let id: Int
     var text: String
@@ -31,6 +52,9 @@ struct Caption: Equatable {
     @Published var report: URL?
     @Published var checking = false
     let methods: [Method]
+    let kit = TestKit.find(beside: Bundle.main.bundleURL)
+    var didCheckKit = false
+    private var automaticKey: String?
     private var process: Process?
     private var input: FileHandle?
     private var offset = 0
@@ -77,7 +101,7 @@ struct Caption: Equatable {
         start(["--live", source, "--methods", method], live: true)
     }
 
-    func start(_ args: [String], live: Bool) {
+    func start(_ args: [String], live: Bool, automatic: String? = nil) {
         guard !active else { return }
         let task = Process(), pipe = Pipe(), control = Pipe()
         task.executableURL = Self.engine.appendingPathComponent("python/bin/python3")
@@ -98,6 +122,7 @@ struct Caption: Equatable {
             issue = "The speech engine could not start. \(error.localizedDescription)"
             return
         }
+        automaticKey = automatic
         self.process = task
         input = control.fileHandleForWriting
         listening = live
@@ -127,6 +152,7 @@ struct Caption: Equatable {
                     self.issue = "The worker stopped. Check the report or retry with another method."
                 }
                 if self.listening || self.status == "Stopping" { self.status = "Ready" }
+                self.automaticKey = nil
                 self.process = nil
                 self.input = nil
                 self.paused = false
@@ -174,6 +200,12 @@ struct Caption: Equatable {
                 report = URL(fileURLWithPath: path)
                 UserDefaults.standard.set(path, forKey: "lastReport")
                 status = message
+                if let key = automaticKey, !stopping, let report {
+                    if event["complete"] as? Bool == true {
+                        UserDefaults.standard.set(path, forKey: key)
+                    }
+                    NSWorkspace.shared.open(report)
+                }
             }
         case "partial", "final", "correction", "discard":
             guard let uid = event["id"] as? Int, !paused else { return }
@@ -418,7 +450,25 @@ struct BetaView: View {
                 session.status = "Ready"
             }
         }
+        .onAppear { startTestKit() }
         .onDisappear { if session.active { session.stop() } }
+    }
+
+    private func startTestKit() {
+        guard !session.didCheckKit, let kit = session.kit, !locked, count > 0 else { return }
+        session.didCheckKit = true
+        bench = true
+        scope = "all"
+        suite = "full"
+        twice = false
+        interviewPath = kit.interviews.path
+        if let path = UserDefaults.standard.string(forKey: kit.key),
+           FileManager.default.fileExists(atPath: path) {
+            session.report = URL(fileURLWithPath: path)
+            return
+        }
+        session.start(["--suite", "full", "--interviews", kit.interviews.path],
+                      live: false, automatic: kit.key)
     }
 
     private func chooseInterviews() {
@@ -479,7 +529,9 @@ struct BetaView: View {
                 Toggle("Repeat in reverse order", isOn: $twice)
                 Divider()
                 Text("About \(minutes) min of audio").font(.headline)
-                Text("Allow extra time for setup and final captions. First use downloads models to this Mac. Keep 12 GB free for the full selection.")
+                Text(session.kit != nil && interviewPath == session.kit?.interviews.path ?
+                     "Speech models are included. macOS may download Apple Speech. Your report opens when the automatic test finishes." :
+                     "Allow extra time for setup and final captions. First use downloads models to this Mac. Keep 12 GB free for the full selection.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }.disabled(locked).padding(30).frame(maxWidth: 620, alignment: .leading)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)

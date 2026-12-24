@@ -165,11 +165,17 @@ def main():
     if args.custom and (args.suite == "smoke" or not list(args.custom.glob("*.wav"))):
         raise ValueError("Choose a folder of WAV files with matching .txt references and a non-smoke suite.")
     reviewed = True
+    baseline = None
     if args.interviews:
         from .interviews import read_set
         if args.suite == "smoke":
             raise ValueError("Choose quick, full or endurance for interviews.")
         reviewed = read_set(args.interviews, args.suite)[1]
+        from .kit import prepare
+        baseline = prepare(args.interviews, root, lambda message: notify(type="progress", message=message),
+                           supervisor.stop.is_set)
+        if supervisor.stop.is_set():
+            return 0
     now = datetime.datetime.now().astimezone()
     folder = (args.output or root/"Reports") / now.strftime("%Y-%m-%d %H.%M.%S.%f")
     folder.mkdir(parents=True)
@@ -178,6 +184,8 @@ def main():
                 ram=round(int(machine("hw.memsize") or 0)/2**30), os=platform.mac_ver()[0], version=VERSION,
                 methods=keys, suite=args.suite, repeat=args.repeat,
                 interviews=bool(args.interviews), reviewed=reviewed)
+    if baseline and args.suite == "full":
+        meta["pc"] = baseline
     runs = []
     for trial in range(1, args.repeat+1):
         for key in (keys if trial%2 else keys[::-1]):
@@ -195,8 +203,9 @@ def main():
             runs.append(dict(result, id=key, trial=trial))
             write(folder, meta, runs)
     if runs:
-        failed = sum(r["status"] != "ok" for r in runs)
+        failed = sum(r["status"] not in ("ok", "unavailable") for r in runs)
         notify(type="report", path=str(folder/"Report.html"),
+               complete=not supervisor.stop.is_set() and not failed and any(r["status"] == "ok" for r in runs),
                message="Comparison stopped" if supervisor.stop.is_set() else
                        f"Comparison finished · {failed} incomplete" if failed else "Comparison finished")
         return 0 if any(r["status"] == "ok" for r in runs) else 1

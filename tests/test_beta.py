@@ -163,6 +163,45 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_set(root,"full")
 
+    def test_kit_hashes_models_and_comparison(self):
+        from Beta.kit import prepare, records, seed, sha
+        from unittest.mock import patch
+        entries = records()
+        self.assertGreater(len(entries), 100)
+        for name, (size, digest, url) in entries.items():
+            self.assertFalse(Path(name).is_absolute() or ".." in Path(name).parts)
+            self.assertGreater(size, 0)
+            self.assertEqual(len(digest), 64)
+            self.assertTrue(url.startswith("https://huggingface.co/"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            models, cache = root / "Models", root / "cache"
+            models.mkdir()
+            sample = models / "example"
+            sample.write_bytes(b"weights")
+            known = {"example": [7, sha(sample), ""]}
+            archive = root / "Sunno Interviews.zip"
+            archive.write_bytes(b"test")
+            def load():
+                return prepare(archive, cache, lambda _: None, lambda: False)
+            self.assertIsNone(load())
+            times = dict(first=100, p95=200, lag=120, lag95=160, settled=800)
+            settings = dict(format=1, interviews_sha256=sha(archive), pc=times)
+            (root / "Sunno Test.json").write_text(json.dumps(settings))
+            with patch("Beta.kit.records", return_value=known):
+                self.assertEqual(load(), times)
+                self.assertEqual((cache/"example").read_bytes(), b"weights")
+                sample.write_bytes(b"corrupt")
+                self.assertEqual(load(), times)
+                (cache/"example").write_bytes(b"wrong")
+                with self.assertRaisesRegex(ValueError, "verification"):
+                    load()
+                self.assertEqual((cache/"example").read_bytes(), b"wrong")
+                archive.write_bytes(b"other")
+                with self.assertRaisesRegex(ValueError, "interview ZIP"):
+                    load()
+                self.assertFalse(seed(models, cache, known, lambda _: None, lambda: True))
+
     def test_catalog_and_audio(self):
         self.assertEqual(len(METHODS),15)
         self.assertEqual(len(json.loads((ROOT/"methods.json").read_text(encoding="utf8"))),15)

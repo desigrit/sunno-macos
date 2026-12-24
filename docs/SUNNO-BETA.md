@@ -2,7 +2,15 @@
 
 Use this build to answer two questions. How far behind the speaker are the words I can trust? When the words settle, did the faster method miss anything that Whisper large-v3 got right?
 
-## First run
+## Portable interview test
+
+If you received a private test folder, transfer the ZIP intact. Expand it on the Mac and open **Sunno Beta** beside **Test Files**. Keep the Mac plugged in with its lid open. Sunno verifies the bundled models and runs all available methods on the same interview clips at normal speed. The comparison uses the audio files directly. It does not need microphone or screen recording access. macOS 26 or later manages the English Apple Speech asset and may need a connection to download it.
+
+The report opens automatically. It includes differences from the PC timings when the interview ZIP matches the full PC run. The text references are machine drafts until reviewed. Use the playback files in the interview ZIP to check disputed words. The app keeps a completed comparison on that Mac. Opening the folder again lets you inspect it or run another test. If the app has been separated from its folder, use **Compare > Use interviews** and select **Test Files/Sunno Interviews.zip**, then **Full** and **Run comparison**.
+
+Only the app and public clips ship in the public prerelease. Keep your private test folder and reports on your own devices.
+
+## First run with the standalone app
 
 Install the [beta ZIP](https://github.com/desigrit/sunno-macos/releases/tag/v1.0.100.0-beta.1) beside Sunno. The beta requires an Apple silicon Mac with macOS 14 or newer. Use macOS 26 or newer for the Apple Speech rows. Keep 12 GB free for the whole selection, allow internet access on first use and leave the lid open. Close regular Sunno before comparing speeds. Model weights download on demand, and are cached separately from regular Sunno. The app identifier is `com.desigrit.sunno.beta`. No stable update feed is attached.
 
@@ -94,3 +102,8 @@ For personal examples add `--custom "$HOME/Sunno examples"`. Put one English WAV
 ## Research and next experiments
 
 See [Apple silicon speech research](BETA-RESEARCH.md) for the design choices and follow-up experiments.
+
+
+### Build verification
+
+The command-line smoke check tests the transport and whether a review can finish on a hosted Mac. It allows up to 300 seconds for a review on a slow virtual machine. Live captions and every comparison in the app retain the 12-second review deadline. An expired review is a failure in the report. The model list in `Beta/model-files.json` pins the portable cache to public, versioned files and checksums. The native tests use the same importer.
