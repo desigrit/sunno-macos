@@ -107,6 +107,8 @@ class AsrWorker:
         self._decode_ms = 0.0
         self._corrector = getattr(engine, "corrector", None)
         self._corrector_factory = getattr(engine, "create_corrector", None)
+        self._observe = getattr(engine, "observe_job", None)
+        self._review_empty = getattr(engine, "review_empty", False)
         self._load_cancelled = threading.Event()
         self._loader_thread = None
         self._corrections: deque[tuple[_Job, str]] = deque()
@@ -232,6 +234,8 @@ class AsrWorker:
                 return
             try:
                 started = time.perf_counter()
+                if self._observe:
+                    self._observe(job, "final" if job.is_final else "draft")
                 if self._languages and job.choice:
                     job.language = self._languages.for_job(self._engine, job)
                     if job.language is None:
@@ -282,11 +286,13 @@ class AsrWorker:
                 if job.generation != self._generation or self._stop:
                     continue
                 self._emit_result(job, result, "final" if job.is_final else "partial")
-                if job.is_final and result.text and self._corrector is not None:
+                if job.is_final and (result.text or self._review_empty) and self._corrector is not None:
                     # Optional corrections never form an unbounded backlog or delay live ASR.
                     limit = max(1, self._engine.settings.correction_queue_limit)
                     while len(self._corrections) >= limit:
-                        self._corrections.popleft()
+                        skipped, _ = self._corrections.popleft()
+                        if self._observe:
+                            self._observe(skipped, "review_overflow")
                     self._corrections.append((job, result.text))
                     self._lock.notify_all()
 
@@ -302,11 +308,15 @@ class AsrWorker:
                 self._correcting = True
                 max_age = self._engine.settings.correction_max_age_s
                 if time.monotonic() - job.queued_at > max_age:
+                    if self._observe:
+                        self._observe(job, "review_expired")
                     continue
             try:
                 if job.language:
                     from .spoken_language import root_language
                     pin(self._corrector, root_language(job.language))
+                if self._observe:
+                    self._observe(job, "review")
                 result = self._corrector.final(job.audio)
             except Exception:
                 # A correction is optional. Keep the native caption, never blank it or
@@ -314,11 +324,16 @@ class AsrWorker:
                 with self._lock:
                     if not self._correction_error_reported and job.generation == self._generation and not self._stop:
                         self._emit({"type": "error", "code": "correction_failed",
-                                    "message": "Whisper correction failed. Live Apple captions continue; corrections will retry on the next phrase."})
+                                    "message": ("Review failed. Live captions continue. Retrying with the next phrase."
+                                                if self._review_empty else
+                                                "Whisper correction failed. Live Apple captions continue; corrections will retry on the next phrase.")})
                         self._correction_error_reported = True
                 continue
             with self._lock:
                 self._correction_error_reported = False
+                if self._observe and job.generation == self._generation and not self._stop:
+                    self._observe(job, "review_expired" if time.monotonic() - job.queued_at > max_age
+                                  else "review_empty" if not result.text.strip() else "review_done")
                 if (self._stop or job.generation != self._generation
                         or time.monotonic() - job.queued_at > max_age
                         or not result.text.strip() or result.text == original):
