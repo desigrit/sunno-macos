@@ -106,4 +106,3 @@ private func read(_ count: Int) throws -> Data {
         }
     }
 }
-

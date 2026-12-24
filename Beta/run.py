@@ -191,4 +191,3 @@ if __name__ == "__main__":
     except Exception as exc:
         notify(type="failure", message=str(exc))
         sys.exit(1)
-

@@ -21,7 +21,7 @@ def metrics(runs):
     speech = [c for c in clips if c["words"]]
     total = sum(c["words"] for c in speech)
     calls = [e for c in clips for e in c["events"] if e["type"] == "inference"]
-    jobs = [e for c in clips for e in c["events"] if e["type"] in ("draft", "final", "review")]
+    jobs = [e for c in clips for e in c["events"] if e["type"] in ("job_draft", "job_final", "job_review")]
     groups = defaultdict(lambda: [0, 0])
     for c in speech:
         for group in {c["group"], c["accent"]}:
@@ -50,9 +50,9 @@ def metrics(runs):
                 reuse=sum(e["type"] == "reuse" for e in events),
                 fallback=sum(e["type"] == "fallback" for e in events),
                 reviewed=sum(e["type"] == "review_done" for e in events),
-                expected_reviews=sum(e["type"] == "final" for e in events),
+                expected_reviews=sum(e["type"] == "job_final" for e in events),
                 **{key:pct(e["stages"].get(key) for e in calls)
-                   for key in ("encoder_ms", "predict_ms", "decode_ms")})
+                   for key in ("encoder_ms", "predict_ms", "decode_ms", "timestamps_ms")})
 
 
 def assess(key, row, base, meta):
@@ -150,7 +150,7 @@ td:first-child,th:first-child{text-align:left}tr:hover{background:#8881}summary{
     table("Responsiveness and work", [("Final · ms","last",0),("Settled p95","settled",0),("Update gap p95","gap",0),
           ("Queue p95","queue95",0),("Audio passes","work",2),("Reused","reuse",0),("Fallbacks","fallback",0),
           ("Peak MiB","memory",0),("Setup · s","setup",1)])
-    table("Whisper stages per call (median ms)",[("Audio encoder","encoder_ms",0),("Text prediction","predict_ms",0),("Decode loop","decode_ms",0)])
+    table("Whisper stages per call (median ms)",[("Audio encoder","encoder_ms",0),("Text prediction","predict_ms",0),("Decode loop","decode_ms",0),("Word timing","timestamps_ms",0)])
     chunks.append("<p>Settled includes background review even if the words stayed the same. Final and settled start at the end of speech. Passes divide submitted audio by speech clip length, including padding and reviews. Peak sums sampled worker and helper resident memory. Setup includes any initial downloads. Prediction is part of the decode loop.</p>")
     chunks.append("<h2>Inspect the words</h2>")
     for r in runs:
@@ -176,4 +176,3 @@ td:first-child,th:first-child{text-align:left}tr:hover{background:#8881}summary{
     report.with_suffix(".tmp").write_text("".join(chunks),encoding="utf8")
     report.with_suffix(".tmp").replace(report)
     return report
-

@@ -187,6 +187,7 @@ func computeOptions(_ profile: String?) -> ModelComputeOptions {
     }
 }
 
+@MainActor
 func load(_ model: String, base: URL?, compute: ModelComputeOptions) async throws {
     guard let base else {
         throw NSError(domain: "Sunno", code: 1,
@@ -312,13 +313,20 @@ func handle(_ request: Request, audio: [Float]) async -> Reply {
                 WordOut(word: $0.word, probability: $0.probability, start: $0.start, end: $0.end)
             }
 
+            var stages: [String: Double]?
+            if request.computeProfile != nil {
+                var values: [String: Double] = [:]
+                for segment in results {
+                    let t = segment.timings
+                    values["encoder_ms", default: 0] += t.encoding * 1000
+                    values["predict_ms", default: 0] += t.decodingPredictions * 1000
+                    values["decode_ms", default: 0] += t.decodingLoop * 1000
+                    values["timestamps_ms", default: 0] += t.decodingWordTimestamps * 1000
+                }
+                stages = values
+            }
             return Reply(ok: true, text: text, avgLogprob: logprob,
-                         words: words.isEmpty ? nil : words,
-                         stages: request.computeProfile == nil ? nil : [
-                             "encoder_ms": results.reduce(0.0) { $0 + $1.timings.audioEncoding * 1000 },
-                             "predict_ms": results.reduce(0.0) { $0 + $1.timings.decodingPredictions * 1000 },
-                             "decode_ms": results.reduce(0.0) { $0 + $1.timings.decodingLoop * 1000 }
-                         ],
+                         words: words.isEmpty ? nil : words, stages: stages,
                          decodeMs: Date().timeIntervalSince(started) * 1000,
                          model: loadedModel)
         } catch {

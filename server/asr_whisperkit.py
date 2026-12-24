@@ -192,6 +192,7 @@ class WhisperKitEngine:
     def __init__(self, settings: "Settings", *, cancelled: threading.Event | None = None,
                  compute_profile: str | None = None) -> None:
         self.settings = settings
+        self._profile = compute_profile
         self._language = settings.language or 'en'
         self._closed = threading.Event()
         binary = service_binary()
@@ -262,6 +263,7 @@ class WhisperKitEngine:
         reply = self._call(
             {
                 "op": "transcribe",
+                "computeProfile": getattr(self, "_profile", None),
                 "prompt": script_hint(self.settings.model_size, self._language),
                 "language": self._language,
                 "word_timestamps": want_words,

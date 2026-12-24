@@ -143,7 +143,8 @@ class LiveEngine(Instrument):
         if phase == "review":
             self.corrector.uid = job.utterance_id
         if self.trace:
-            self.trace(phase, job.utterance_id, age_ms=(time.monotonic() - job.queued_at) * 1000)
+            self.trace("job_" + phase if phase in ("draft", "final", "review") else phase,
+                       job.utterance_id, age_ms=(time.monotonic() - job.queued_at) * 1000)
 
     def partial(self, audio):
         if not self.rolling:
@@ -222,4 +223,3 @@ def load_engine(method, notify, trace=None):
             if hasattr(model, "close"):
                 model.close()
         raise
-

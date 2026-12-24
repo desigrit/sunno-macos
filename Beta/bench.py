@@ -104,7 +104,7 @@ def summarize(clip, events, late):
         kind, uid, ms = event["type"], event.get("id"), event["ms_at"]
         if kind == "error":
             errors.append(event["message"])
-        if kind == "review_done":
+        if kind in ("review_done", "correction"):
             review_times.append(ms)
         if kind in ("review_expired", "review_overflow", "review_empty"):
             errors.append(kind)
@@ -203,4 +203,3 @@ def evaluate(method, suite, progress, custom=None):
             pipeline.close()
         else:
             engine.shutdown()
-
