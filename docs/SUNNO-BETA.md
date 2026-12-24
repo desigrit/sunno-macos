@@ -14,6 +14,18 @@ Install the [beta ZIP](https://github.com/desigrit/sunno-macos/releases/tag/v1.0
 
 The working directory is `~/Library/Application Support/Sunno Beta`. Reports are in `Reports`. Live captions remain in the window until you clear or close it. No recordings, speaker identification, translation or live transcripts are saved by the beta.
 
+## Compare private interviews
+
+In **Compare**, click **Use interviews**. Choose the private Sunno interview ZIP or its extracted folder. This replaces the public speech clips. The app remembers your selection on this Mac. Use **Use built-in** to switch back. The interview pack is separate from GitHub releases and CI.
+
+- **Quick** plays six interview excerpts plus the silence and noise checks.
+- **Full** plays all 18 excerpts plus the quiet checks. Results separate the microphone, remote speech and exchanges between speakers.
+- **Endurance** adds three sustained blocks with short gaps to test backlog and corrections.
+
+Local draft references show how much transcripts differ. The report withholds its accuracy recommendation when a machine wrote those references. For a reviewed run, extract the pack, check each text file against the matching WAV, edit the text where needed, then set the top-level `"reviewed"` field in `interviews.json` to `true` and choose that folder. A changed transcript invalidates the corresponding timing estimates. Reports contain the sample text. Keep those reports private.
+
+For a terminal run, add `--interviews "/path/to/Sunno Interviews.zip"`. This option works without copying your recordings into the app.
+
 ## What changes between the 15 methods
 
 | Method | Live work | Completed phrase | Question |

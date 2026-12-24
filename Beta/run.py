@@ -58,19 +58,25 @@ class Supervisor:
             threading.Thread(target=self.listen, daemon=True).start()
 
     def listen(self):
-        for line in sys.stdin:
-            proc = self.child
-            if line.strip() == "stop":
-                break
-            if proc and proc.stdin:
-                try:
-                    proc.stdin.write(line)
-                    proc.stdin.flush()
-                except (ValueError, OSError):
-                    pass
-        self.stop.set()
+        # Avoid holding Python's buffered stdin lock at GUI process shutdown.
+        pending = b""
+        try:
+            while data := os.read(0, 256):
+                pending += data
+                while b"\n" in pending:
+                    line, pending = pending.split(b"\n", 1)
+                    proc = self.child
+                    if line == b"stop":
+                        return
+                    if proc and proc.stdin and line in (b"pause", b"resume", b"retry"):
+                        proc.stdin.write(line.decode("ascii") + "\n")
+                        proc.stdin.flush()
+        except (ValueError, OSError):
+            pass
+        finally:
+            self.stop.set()
 
-    def trial(self, key, mode, path, custom, prefix):
+    def trial(self, key, mode, path, custom, prefix, interviews=""):
         from .engines import METHODS
         live = mode.startswith("live:")
         if METHODS[key]["engine"] == "apple" and int(platform.mac_ver()[0].split(".")[0] or 0) < 26:
@@ -80,7 +86,7 @@ class Supervisor:
         failure = None
         peak = 0
         notify(type="progress", message=prefix+"Preparing")
-        proc = subprocess.Popen([sys.executable, "-u", "-B", "-m", "Beta.worker", key, mode, str(path), custom],
+        proc = subprocess.Popen([sys.executable, "-u", "-B", "-m", "Beta.worker", key, mode, str(path), custom, interviews],
                                 stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, text=True,
                                 encoding="utf8", start_new_session=True)
         self.child = proc
@@ -131,7 +137,9 @@ def main():
     parser.add_argument("--methods", nargs="+", default=list(METHODS), choices=METHODS.keys())
     parser.add_argument("--suite", default="full", choices=["quick","full","endurance","smoke"])
     parser.add_argument("--repeat", type=int, choices=range(1, 6), default=1)
-    parser.add_argument("--custom", type=Path)
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument("--custom", type=Path)
+    sources.add_argument("--interviews", type=Path, help="Use only the private interview pack and quiet checks")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     supervisor = Supervisor(args.gui)
@@ -156,13 +164,20 @@ def main():
     from .report import write
     if args.custom and (args.suite == "smoke" or not list(args.custom.glob("*.wav"))):
         raise ValueError("Choose a folder of WAV files with matching .txt references and a non-smoke suite.")
+    reviewed = True
+    if args.interviews:
+        from .interviews import read_set
+        if args.suite == "smoke":
+            raise ValueError("Choose quick, full or endurance for interviews.")
+        reviewed = read_set(args.interviews, args.suite)[1]
     now = datetime.datetime.now().astimezone()
     folder = (args.output or root/"Reports") / now.strftime("%Y-%m-%d %H.%M.%S.%f")
     folder.mkdir(parents=True)
     keys = list(dict.fromkeys(args.methods))
     meta = dict(date=now.isoformat(timespec="seconds"), hardware=machine("machdep.cpu.brand_string") or platform.machine(),
                 ram=round(int(machine("hw.memsize") or 0)/2**30), os=platform.mac_ver()[0], version=VERSION,
-                methods=keys, suite=args.suite, repeat=args.repeat)
+                methods=keys, suite=args.suite, repeat=args.repeat,
+                interviews=bool(args.interviews), reviewed=reviewed)
     runs = []
     for trial in range(1, args.repeat+1):
         for key in (keys if trial%2 else keys[::-1]):
@@ -171,7 +186,8 @@ def main():
             prefix = f"{len(runs)+1}/{len(keys)*args.repeat} · {METHODS[key]['name']} · "
             try:
                 result = supervisor.trial(key, args.suite, folder/"trial.tmp",
-                                          str(args.custom.resolve()) if args.custom else "", prefix)
+                                          str(args.custom.resolve()) if args.custom else "", prefix,
+                                          str(args.interviews.resolve()) if args.interviews else "")
             except Exception as exc:
                 result = dict(status="failed", message=str(exc))
             if result["status"] != "ok" and not args.gui:

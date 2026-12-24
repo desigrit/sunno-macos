@@ -2,7 +2,8 @@
 import json
 import sys
 import tempfile
-import time
+import hashlib
+import zipfile
 import unittest
 from pathlib import Path
 
@@ -130,6 +131,37 @@ class Tests(unittest.TestCase):
         self.assertEqual(assess("zip",dict(row,by_group={"A":11}),base,{}),"Review A")
         self.assertEqual(assess("zip",dict(row,wer=8.1),base,{}),"More errors")
         self.assertEqual(assess("zip",dict(row,lag=610),base,{}),"Review word lag")
+
+    def test_private_audio_replaces_public_clips_and_never_assumes_accuracy(self):
+        from Beta.interviews import read_set
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            transcript = "English conversation"
+            meta = dict(format=1, reviewed=False, clips=[
+                dict(id="clip-01", source="Remote", ends_ms=[420, 980],
+                     reference_sha256=hashlib.sha256(transcript.encode()).hexdigest())])
+            (root/"interviews.json").write_text(json.dumps(meta))
+            (root/"clip-01.txt").write_text(transcript)
+            wav = next((ROOT/"Corpus").glob("EDACC-C09*.wav"))
+            (root/"clip-01.wav").write_bytes(wav.read_bytes())
+            z = root/"examples.zip"
+            with zipfile.ZipFile(z, "w") as package:
+                for name in ("interviews.json", "clip-01.wav", "clip-01.txt"):
+                    package.write(root/name, "pack/"+name)
+            for path in (z,root):
+                clips = list(cases("full",interviews=path))
+                self.assertEqual([c["group"] for c in clips],["Remote","Quiet","Quiet"])
+                self.assertEqual(len(clips[0]["ends"]),2)
+                self.assertEqual(len(list(cases("endurance", interviews=path))),4)
+                self.assertFalse(read_set(path,"full")[1])
+            (root/"clip-01.txt").write_text("Human correction")
+            self.assertFalse(read_set(root,"full")[0][0]["ends"])
+            row = dict(issues=0,first=100,settled=50,lateness=0)
+            self.assertEqual(assess("zip",row,row,dict(interviews=True,reviewed=False)), "Review draft text")
+            meta["clips"][0]["id"] = "../clip-01"
+            (root/"interviews.json").write_text(json.dumps(meta))
+            with self.assertRaises(ValueError):
+                read_set(root,"full")
 
     def test_catalog_and_audio(self):
         self.assertEqual(len(METHODS),15)

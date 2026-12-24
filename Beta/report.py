@@ -62,6 +62,8 @@ def assess(key, row, base, meta):
         return "Missed reviews"
     if row["lateness"] > 150:
         return "Rerun under less load"
+    if meta.get("interviews") and not meta.get("reviewed"):
+        return "Review draft text"
     if key == "control":
         return "Reference"
     if not base or base["issues"] or base["lateness"] > 150 or not base["first"]:
@@ -103,6 +105,8 @@ def write(folder, meta, runs):
     candidates = [k for k,v in rows.items() if v["decision"] == "Try live"]
     if not complete:
         verdict = "Partial results. Run all remaining trials before choosing a method."
+    elif meta.get("interviews") and not meta.get("reviewed"):
+        verdict = "Compare speed and inspect the draft differences before choosing a method."
     elif candidates:
         best = min(candidates, key=lambda k: rows[k]["lag"] or rows[k]["matching"] or float("inf"))
         verdict = f"Try {METHODS[best]['name']} live. It passed the speed and accuracy checks on these clips."
@@ -137,15 +141,20 @@ td:first-child,th:first-child{text-align:left}tr:hover{background:#8881}summary{
             chunks.append("</tr>")
         chunks.append("</tbody></table></section>")
 
+    draft = meta.get("interviews") and not meta.get("reviewed")
+    if draft:
+        chunks.append("<p><strong>Private interviews · draft references</strong></p><p>Whisper large-v3 drafted the text and Distil-Whisper was used for comparison. Differences from that draft are not confirmed mistakes. Listen to disputed words before trusting accuracy scores. A smaller difference may favor the model that wrote the draft. Speed measurements and timelines remain available.</p>")
+    elif meta.get("interviews"):
+        chunks.append("<p>Private interviews · reviewed references</p>")
     for r in runs:
         if r["status"] != "ok":
             chunks.append(f"<p><strong>{escape(METHODS[r['id']]['name'])}</strong> · {escape(r['status'])} · {escape(r['message'])}</p>")
     table("Live captions", [("First · ms","first",0),("First p95","p95",0),("Match · ms","matching",0),
-          ("Word lag · ms","lag",0),("Lag p95","lag95",0),("Final WER %","wer",2),("Issues","issues",0),("Next step","decision",0)])
+          ("Word lag · ms","lag",0),("Lag p95","lag95",0),("Draft diff %" if draft else "Final WER %","wer",2),("Issues","issues",0),("Next step","decision",0)])
     chunks.append("<p>Lower is better. First is the median delay from estimated speech onset to any text. Match requires a word from the opening four. Word lag measures when correctly recognized words stay visible after their aligned end in the read clips. P95 shows the slow end of the distribution.</p>")
     table("Accuracy and revisions", [("Before review %","initial",2),("Final %","wer",2),("Edits / 100","revised",1),
         ("Opening misses","misses",0),("Words","words",0),("Aligned","aligned",0),("Reviews","reviewed",0)])
-    table("Word error rate by sample group (%)",[(g,g,1) for g in sorted(set().union(*(v["by_group"] for v in rows.values())))])
+    table("Draft differences by sample group (%)" if draft else "Word error rate by sample group (%)",[(g,g,1) for g in sorted(set().union(*(v["by_group"] for v in rows.values())))])
     chunks.append("<p>WER counts substitutions, missing words and extra words per 100 reference words. Edits count withdrawn words. One conversation can move an accent score considerably. Read the examples before deciding.</p>")
     table("Responsiveness and work", [("Final · ms","last",0),("Settled p95","settled",0),("Update gap p95","gap",0),
           ("Queue p95","queue95",0),("Audio passes","work",2),("Reused","reuse",0),("Fallbacks","fallback",0),
@@ -171,6 +180,11 @@ td:first-child,th:first-child{text-align:left}tr:hover{background:#8881}summary{
                     chunks.append(f"<p>{e['ms_at']/1000:.2f} s · {e['type']} · {escape(e['text'])}</p>")
             chunks.append("</details>")
         chunks.append("</details>")
+    if meta.get("interviews"):
+        chunks = [part.replace("in the read clips", "in clips with usable word timings")
+                  .replace("One conversation can move an accent score considerably.", "Inspect remote speech, microphone speech and exchanges separately.")
+                  .replace(" errors</h3>", " differences</h3>" if draft else " errors</h3>")
+                  .replace("WER counts", "Draft difference counts" if draft else "WER counts") for part in chunks]
     chunks.append("</body></html>")
     report = folder/"Report.html"
     report.with_suffix(".tmp").write_text("".join(chunks),encoding="utf8")

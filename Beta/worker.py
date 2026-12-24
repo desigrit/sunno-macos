@@ -20,11 +20,11 @@ def main():
 
     try:
         from .engines import METHODS, load_engine
-        key, mode, path, custom = sys.argv[1:]
+        key, mode, path, custom, interviews = sys.argv[1:]
         method = METHODS[key]
         if not mode.startswith("live:"):
             from .bench import evaluate
-            result = evaluate(method, mode, status, custom or None)
+            result = evaluate(method, mode, status, custom or None, interviews or None)
             Path(path).write_text(json.dumps(result, ensure_ascii=False), encoding="utf8")
             return
         from server.capture import CaptureManager

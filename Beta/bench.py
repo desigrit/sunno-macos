@@ -33,7 +33,12 @@ def read_audio(path, ends=None):
     return pcm[active[0]*320:(active[-1]+1)*320]
 
 
-def cases(suite, custom=None):
+def cases(suite, custom=None, interviews=None):
+    if interviews:
+        from .interviews import read_set
+        yield from read_set(interviews, suite)[0]
+        yield from quiet()
+        return
     catalog = json.loads((CORPUS / "clips.json").read_text(encoding="utf8"))
     conversations = [s for s in catalog if s["source"].startswith("EDACC")]
     books = [s for s in catalog if s["source"] == "LibriSpeech"]
@@ -74,6 +79,10 @@ def cases(suite, custom=None):
                     raise ValueError(f"No reference words for {path.name}")
                 yield dict(name=path.stem, group="Personal", accent="Personal",
                            reference=ref, pcm=read_audio(path))
+    yield from quiet()
+
+
+def quiet():
     yield dict(name="Silence", group="Quiet", accent="", reference="", pcm=silence(2))
     yield dict(name="Background noise", group="Quiet", accent="", reference="",
                pcm=np.random.default_rng(17).normal(0, .008, 3*RATE).astype(np.float32))
@@ -157,9 +166,9 @@ def summarize(clip, events, late):
                 work_ms=sum(e["ms"] for e in calls), events=events)
 
 
-def evaluate(method, suite, progress, custom=None):
+def evaluate(method, suite, progress, custom=None, interviews=None):
     # Decode the corpus up front. Reads, resampling, and warm-up stay out of caption timings.
-    clips = list(cases(suite, custom))
+    clips = list(cases(suite, custom, interviews))
     events = []
     origin = time.monotonic()
 

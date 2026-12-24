@@ -1,17 +1,5 @@
 name: Sunno Beta validation
 on:
-  push:
-    branches: [codex/sunno-beta]
-    paths:
-      - 'Beta/**/*.py'
-      - 'Beta/**/*.swift'
-      - 'Beta/**/*.json'
-      - 'beta-service/**'
-      - 'server/**'
-      - 'apple-speech-service/**'
-      - 'whisperkit-service/**'
-      - 'tests/test_beta.py'
-      - 'tests/swift/BetaRender.swift'
   pull_request:
     paths:
       - 'Beta/**'
@@ -23,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: beta-native-${{ github.ref }}
+  group: beta-native-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   apple-silicon:

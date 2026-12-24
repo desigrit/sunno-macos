@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import AVFoundation
+import UniformTypeIdentifiers
 
 struct Method: Identifiable, Decodable {
     let id: String
@@ -281,6 +282,8 @@ struct BetaView: View {
     @AppStorage("suite") var suite = "quick"
     @AppStorage("scope") var scope = "all"
     @AppStorage("twice") var twice = false
+    @AppStorage("interviews") var interviewPath = ""
+    var interviews: Bool { !interviewPath.isEmpty }
     @SwiftUI.State var bench = false
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     var selected: Method? { session.methods.first { $0.id == method } }
@@ -393,6 +396,7 @@ struct BetaView: View {
                             Button(bench ? "Run comparison" : "Start") {
                                 if bench {
                                     var args = ["--suite", suite, "--repeat", twice ? "2" : "1"]
+                                    if interviews { args += ["--interviews", interviewPath] }
                                     if scope == "pair" { args += ["--methods", "control", method] }
                                     session.start(args, live: false)
                                 } else {
@@ -417,26 +421,58 @@ struct BetaView: View {
         .onDisappear { if session.active { session.stop() } }
     }
 
+    private func chooseInterviews() {
+        let picker = NSOpenPanel()
+        picker.title = "Choose interview samples"
+        picker.message = "Select a Sunno interview ZIP or its unzipped folder. The audio and results stay on this Mac."
+        picker.allowedContentTypes = [.zip, .folder]
+        picker.canChooseDirectories = true
+        picker.canChooseFiles = true
+        picker.allowsMultipleSelection = false
+        picker.prompt = "Use interviews"
+        guard picker.runModal() == .OK, let url = picker.url else { return }
+        interviewPath = url.path
+        session.issue = ""
+        session.status = "Ready"
+    }
+
     private var comparison: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Compare methods").font(.title.weight(.semibold))
-                Text("Replay the same English speech at real speed. Sunno checks response time, corrections and accuracy without using your microphone.")
+                Text(interviews ?
+                     "Compare both sides of your calls. Draft transcripts show where methods disagree. Your audio stays on this Mac." :
+                     "Test live speech at real speed. Choose your interview ZIP to use your own conversations.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Grid(alignment: .leading, horizontalSpacing: 15, verticalSpacing: 15) {
+                Grid(alignment: .leading, horizontalSpacing: 15, verticalSpacing: 14) {
+                    GridRow {
+                        Text("Audio")
+                        HStack {
+                            Text(interviews ? "My interviews" : "Built-in clips")
+                            Spacer()
+                            Button(interviews ? "Change…" : "Use interviews…") { chooseInterviews() }
+                            if interviews {
+                                Button("Use built-in") {
+                                    interviewPath = ""
+                                    session.issue = ""
+                                    session.status = "Ready"
+                                }
+                            }
+                        }
+                    }
                     GridRow {
                         Text("Methods")
                         Picker("Methods", selection: $scope) {
-                    Text("All available methods").tag("all")
-                    Text("Selected + Whisper large-v3").tag("pair")
+                            Text("All available methods").tag("all")
+                            Text("Selected + Whisper large-v3").tag("pair")
                         }.labelsHidden()
                     }
                     GridRow {
                         Text("Test")
                         Picker("Test", selection: $suite) {
-                    Text("Quick · 8 clips").tag("quick")
-                    Text("Full · 29 clips").tag("full")
-                    Text("Endurance · 121 clips").tag("endurance")
+                            Text(interviews ? "Quick · 6 excerpts" : "Quick · 8 clips").tag("quick")
+                            Text(interviews ? "Full · 18 excerpts" : "Full · 29 clips").tag("full")
+                            Text(interviews ? "Endurance · Includes continuous speech" : "Endurance · 121 clips").tag("endurance")
                         }.labelsHidden()
                     }
                 }
@@ -451,7 +487,9 @@ struct BetaView: View {
 
     private var minutes: Int {
         let count = scope == "all" ? session.methods.filter(\.available).count : (method == "control" ? 1 : 2)
-        return max(1, Int((Double(count * (twice ? 2 : 1)) * (suite == "quick" ? 44.4 : suite == "full" ? 224.4 : 843) / 60).rounded()))
+        let seconds = interviews ? (suite == "quick" ? 54.3 : suite == "full" ? 206.6 : 390.8)
+                                 : (suite == "quick" ? 44.4 : suite == "full" ? 224.4 : 843)
+        return max(1, Int((Double(count * (twice ? 2 : 1)) * seconds / 60).rounded()))
     }
 }
 
