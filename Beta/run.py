@@ -174,6 +174,8 @@ def main():
                                           str(args.custom.resolve()) if args.custom else "", prefix)
             except Exception as exc:
                 result = dict(status="failed", message=str(exc))
+            if result["status"] != "ok" and not args.gui:
+                notify(type="method", method=key, message=result["message"])
             runs.append(dict(result, id=key, trial=trial))
             write(folder, meta, runs)
     if runs:

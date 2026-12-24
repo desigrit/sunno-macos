@@ -259,6 +259,21 @@ private extension Sequence where Element == (Caption, Caption) {
     var firstIndexOfChange: Int? { enumerated().first { $0.element.0 != $0.element.1 }?.offset }
 }
 
+private struct StartStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.isEnabled) var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.body.weight(.medium)).foregroundStyle(.white)
+            .padding(.horizontal, 17).frame(minHeight: 32)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.accentColor).brightness(configuration.isPressed ? -0.21 : -0.13))
+            .opacity(enabled ? 1 : 0.6)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.85),
+                       value: configuration.isPressed)
+    }
+}
+
 struct BetaView: View {
     @ObservedObject var session: Session
     @AppStorage("method") var method = "eou-whisper"
@@ -270,37 +285,54 @@ struct BetaView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     var selected: Method? { session.methods.first { $0.id == method } }
     var locked: Bool { session.active || session.checking }
+    var allMethods: Bool { bench && scope == "all" }
+    var count: Int { session.methods.filter { $0.available }.count }
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 15) {
-                Text("Method").font(.headline).padding(.horizontal, 15)
+                Text(allMethods ? "Included methods (\(count))" : "Method").font(.headline).padding(.horizontal, 15)
                 ScrollView {
                     VStack(spacing: 3) {
                         ForEach(session.methods) { item in
-                            Button {
-                                method = item.id
-                            } label: {
+                            if allMethods {
                                 HStack(spacing: 9) {
-                                    Image(systemName: method == item.id ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(method == item.id ? Color.accentColor : .secondary)
+                                    Image(systemName: item.available ? "checkmark" : "minus")
+                                        .foregroundStyle(item.available ? Color.accentColor : Color.secondary)
+                                        .frame(width: 14)
                                     Text(item.name).lineLimit(1).minimumScaleFactor(0.92)
                                     Spacer(minLength: 1)
                                 }
-                                .padding(.horizontal, 9).frame(height: 32)
-                                .background(RoundedRectangle(cornerRadius: 7).fill(
-                                    method == item.id ? Color.accentColor.opacity(0.14) : .clear))
-                                .contentShape(Rectangle())
+                                .foregroundStyle(item.available ? Color.primary : Color.secondary)
+                                .padding(.horizontal, 9).frame(height: 32).help(item.detail)
+                            } else {
+                                Button {
+                                    method = item.id
+                                } label: {
+                                    HStack(spacing: 9) {
+                                        Image(systemName: method == item.id ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(method == item.id ? Color.accentColor : .secondary)
+                                        Text(item.name).lineLimit(1).minimumScaleFactor(0.92)
+                                        Spacer(minLength: 1)
+                                    }
+                                    .padding(.horizontal, 9).frame(height: 32)
+                                    .background(RoundedRectangle(cornerRadius: 7).fill(
+                                        method == item.id ? Color.accentColor.opacity(0.14) : .clear))
+                                    .contentShape(Rectangle())
+                                }
+                                .disabled(locked || !item.available)
+                                .accessibilityAddTraits(method == item.id ? .isSelected : [])
+                                .buttonStyle(.plain)
+                                .help(item.detail)
                             }
-                            .disabled(locked || !item.available)
-                            .accessibilityAddTraits(method == item.id ? .isSelected : [])
-                            .buttonStyle(.plain)
-                            .help(item.detail)
                         }
                     }.padding(.horizontal, 7)
                 }
                 Divider()
-                Text(selected?.detail ?? "").font(.callout).foregroundStyle(.secondary)
+                Text(allMethods ? (count < session.methods.count ?
+                        "Apple Speech methods require macOS 26 or later." :
+                        "Each method runs separately on the same speech clips.") :
+                        (selected?.detail ?? "")).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).frame(minHeight: 65, alignment: .top)
             }
             .frame(width: 237).padding(.vertical, 16).background(.regularMaterial)
@@ -367,8 +399,8 @@ struct BetaView: View {
                                     Task { await session.listen(method, source) }
                                 }
                             }
-                            .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                            .disabled(locked || selected?.available != true)
+                            .buttonStyle(StartStyle()).keyboardShortcut(.defaultAction)
+                            .disabled(locked || count == 0 || (!allMethods && selected?.available != true))
                         }
                     }.controlSize(.large)
                 }.padding(18)
@@ -376,6 +408,12 @@ struct BetaView: View {
         }
         .frame(minWidth: 760, idealWidth: 940, minHeight: 555, idealHeight: 730)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: bench)
+        .onChange(of: bench) { _, _ in
+            if !locked {
+                session.issue = ""
+                session.status = "Ready"
+            }
+        }
         .onDisappear { if session.active { session.stop() } }
     }
 
@@ -385,14 +423,22 @@ struct BetaView: View {
                 Text("Compare methods").font(.title.weight(.semibold))
                 Text("Replay the same English speech at real speed. Sunno checks response time, corrections and accuracy without using your microphone.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Picker("Methods", selection: $scope) {
-                    Text("All methods").tag("all")
+                Grid(alignment: .leading, horizontalSpacing: 15, verticalSpacing: 15) {
+                    GridRow {
+                        Text("Methods")
+                        Picker("Methods", selection: $scope) {
+                    Text("All available methods").tag("all")
                     Text("Selected + Whisper large-v3").tag("pair")
-                }
-                Picker("Test", selection: $suite) {
+                        }.labelsHidden()
+                    }
+                    GridRow {
+                        Text("Test")
+                        Picker("Test", selection: $suite) {
                     Text("Quick · 8 clips").tag("quick")
                     Text("Full · 29 clips").tag("full")
                     Text("Endurance · 121 clips").tag("endurance")
+                        }.labelsHidden()
+                    }
                 }
                 Toggle("Repeat in reverse order", isOn: $twice)
                 Divider()

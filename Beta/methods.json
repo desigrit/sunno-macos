@@ -15,4 +15,3 @@
   {"id":"progressive","name":"Apple Speech · Fast","detail":"Ask Apple Speech for early, revisable words. Requires macOS 26.","engine":"apple","fast":true},
   {"id":"apple-whisper","name":"Apple Fast + Whisper","detail":"Use early Apple results and a full large-v3 review. Requires macOS 26.","engine":"apple","fast":true,"review":"large-v3"}
 ]
-

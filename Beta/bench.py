@@ -41,6 +41,7 @@ def cases(suite, custom=None):
     aligned = json.loads((CORPUS / "ends.json").read_text())
     short = [s for s in books if 9 <= len(words(s["text"])) <= 16 and (CORPUS / s["file"]).stem in aligned]
 
+
     def example(s, group):
         ends = list(aligned.get(Path(s["file"]).stem, []))
         return dict(name=Path(s["file"]).stem, group=group, accent=s["accent"], reference=s["text"],
