@@ -2,6 +2,23 @@ name: Sunno Beta validation
 on:
   push:
     branches: [codex/sunno-beta]
+    paths:
+      - 'Beta/**/*.py'
+      - 'Beta/**/*.swift'
+      - 'Beta/**/*.json'
+      - 'beta-service/**'
+      - 'server/**'
+      - 'apple-speech-service/**'
+      - 'whisperkit-service/**'
+      - 'tests/test_beta.py'
+      - 'tests/swift/BetaRender.swift'
+  pull_request:
+    paths:
+      - 'Beta/**'
+      - 'beta-service/**'
+      - 'tests/test_beta.py'
+      - 'tests/swift/BetaRender.swift'
+      - '.github/workflows/beta-validation.yml'
   workflow_dispatch:
 permissions:
   contents: read

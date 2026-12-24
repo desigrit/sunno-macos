@@ -5,4 +5,3 @@ Sunno Beta is a native, English-only companion to Sunno for people following liv
 Keep the transcript prominent and selectable. Keep method, audio source and session state visible. Show revisions in secondary ink until the text is final. Live listening starts only on request. Comparisons use repeatable speech clips, stay separate from live listening and keep reports on the Mac.
 
 Follow the established Sunno window and macOS controls. Use native light and dark materials, one accent for the current choice and main action, stable control sizes, and reduced motion. On narrow windows, preserve usable space for text and scroll the methods. Mark all included methods when comparing a group. A benchmark result never changes the user's selection.
-

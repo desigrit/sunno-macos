@@ -27,6 +27,15 @@ VERSION="$(awk -F'"' '/SUNNO_RELEASE_VERSION:/ {print $2}' project.yml)"
 BUNDLE_VERSION="$(awk -F'"' '/MARKETING_VERSION:/ {print $2}' project.yml)"
 BUILD="$(awk -F'"' '/CURRENT_PROJECT_VERSION/ {print $2}' project.yml)"
 ZIP="$OUT/Sunno-$VERSION-macOS-arm64.zip"
+if [ "${SUNNO_BETA:-0}" = 1 ]; then
+  APP="$OUT/Sunno Beta.app"
+  RES="$APP/Contents/Resources"
+  ENGINE="$RES/engine"
+  VERSION="$(cat Beta/version.txt)"
+  BUNDLE_VERSION="${VERSION%.0-beta.*}"
+  BUILD="100.${VERSION##*.}"
+  ZIP="$OUT/Sunno-Beta-$VERSION-macOS-arm64.zip"
+else
 SPARKLE="$(bash "$ROOT/scripts/fetch-sparkle.sh")"
 PUBLIC_KEY="$(awk '/^SUNNO_SPARKLE_PUBLIC_KEY =/ {print $3}' config/Updater.xcconfig)"
 python3 - "$PUBLIC_KEY" <<'PY'
@@ -36,6 +45,7 @@ try:
 except Exception:
     raise SystemExit('Configure the updater signing key with scripts/configure-updater-key.sh before packaging.')
 PY
+fi
 
 # A relocatable CPython. The system one cannot be copied: /usr/bin/python3 is a stub that
 # offers to install the Command Line Tools, and the Command Line Tools one is a framework
@@ -57,6 +67,26 @@ mkdir -p "$APP/Contents/MacOS" "$RES" "$ENGINE"
 # ---------------------------------------------------------------- the app binary
 
 echo "==> compiling the app"
+if [ "${SUNNO_BETA:-0}" = 1 ]; then
+  swiftc -parse-as-library -swift-version 5 -target arm64-apple-macos14.0 \
+    -module-name SunnoBeta -O Beta/App.swift -o "$APP/Contents/MacOS/SunnoBeta"
+  (cd beta-service && swift build -c release)
+  mkdir -p "$ENGINE/beta-service/.build/release"
+  cp beta-service/.build/release/beta-service "$ENGINE/beta-service/.build/release/"
+  cp -R Beta "$ENGINE/Beta"
+  cp THIRD-PARTY-NOTICES.md "$RES/"
+  cp beta-service/.build/checkouts/FluidAudio/LICENSE "$RES/FluidAudio-LICENSE.txt"
+  cp docs/SUNNO-BETA.md docs/BETA-RESEARCH.md "$RES/"
+  cat >> "$RES/THIRD-PARTY-NOTICES.md" <<'ACK'
+
+## Sunno Beta
+
+FluidAudio 0.18.8 from FluidInference is included under Apache 2.0.
+See FluidAudio-LICENSE.txt. Parakeet and Nemotron models are downloaded on demand.
+The speech samples and reference data have separate attribution and licenses in
+engine/Beta/Corpus/LICENSE.md. The production speaker model and updater are omitted.
+ACK
+else
 swiftc \
   -swift-version 5 \
   -sdk "$(xcrun --show-sdk-path)" \
@@ -71,6 +101,7 @@ mkdir -p "$APP/Contents/Frameworks"
 ditto "$SPARKLE/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 cp THIRD-PARTY-NOTICES.md "$RES/"
 cp "$SPARKLE/LICENSE" "$RES/Sparkle-LICENSE.txt"
+fi
 
 # ---------------------------------------------------------------- the speech service
 
@@ -136,7 +167,7 @@ fi
 echo "==> copying the engine in"
 cp -R "$PY_CACHE" "$ENGINE/python"
 cp -R server "$ENGINE/server"
-cp -R ui "$ENGINE/ui"
+if [ "${SUNNO_BETA:-0}" != 1 ]; then cp -R ui "$ENGINE/ui"; fi
 find "$ENGINE/server" -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
 
 # The speaker embedding model, fetched if this is a clean checkout. One named file rather than
@@ -144,13 +175,16 @@ find "$ENGINE/server" -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null 
 # weights, and a recursive copy would silently add a couple of hundred megabytes to a download
 # whose whole argument is that it is small. Same reasoning, same single-file copy, as the
 # Windows build's stage-backend.ps1.
+if [ "${SUNNO_BETA:-0}" != 1 ]; then
 ./scripts/fetch-speaker-model.sh
 mkdir -p "$ENGINE/models"
 cp models/speaker-embedding-campplus-en.onnx "$ENGINE/models/"
+fi
 
 # ---------------------------------------------------------------- metadata
 
 echo "==> Info.plist"
+PUBLIC_KEY="${PUBLIC_KEY:-}"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -191,6 +225,20 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+if [ "${SUNNO_BETA:-0}" = 1 ]; then
+  python3 - "$APP/Contents/Info.plist" <<'BETA'
+import plistlib, sys
+with open(sys.argv[1], "rb") as f:
+    info = {k:v for k,v in plistlib.load(f).items() if not k.startswith("SU")}
+info.update(CFBundleIdentifier="com.desigrit.sunno.beta", CFBundleName="Sunno Beta",
+            CFBundleDisplayName="Sunno Beta", CFBundleExecutable="SunnoBeta", LSMinimumSystemVersion="14.0",
+            NSMicrophoneUsageDescription="Sunno Beta transcribes microphone audio on this Mac.",
+            NSScreenCaptureUsageDescription="Sunno Beta listens to the sound your Mac plays to make local captions.",
+            NSAudioCaptureUsageDescription="Sunno Beta turns system audio into live captions on this Mac.")
+with open(sys.argv[1], "wb") as f:
+    plistlib.dump(info,f)
+BETA
+fi
 
 echo "==> icon"
 ICONSET="$OUT/Sunno.iconset"
@@ -277,6 +325,7 @@ done < <(find "$ENGINE" -type f \( -name "*.so" -o -name "*.dylib" -o -perm -u+x
 echo "    signed $signed binaries inside the bundle"
 
 # Seal nested updater helpers before the framework and outer application.
+if [ "${SUNNO_BETA:-0}" != 1 ]; then
 FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"
 for HELPER in "$FRAMEWORK/Versions/B/Autoupdate" \
               "$FRAMEWORK/Versions/B/Updater.app" \
@@ -286,6 +335,7 @@ for HELPER in "$FRAMEWORK/Versions/B/Autoupdate" \
     --preserve-metadata=entitlements "$HELPER"
 done
 codesign "${SIGNING_ARGS[@]}" "$FRAMEWORK"
+fi
 
 codesign "${SIGNING_ARGS[@]}" \
   --entitlements "$OUT/Sunno.entitlements" "$APP"
@@ -303,6 +353,11 @@ rm -f "$ZIP"
 # ditto rather than zip, because it preserves the resource forks and symlinks a signed bundle
 # depends on. A bundle rebuilt from a plain `zip` can fail its own signature check.
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+if [ "${SUNNO_BETA:-0}" = 1 ]; then
+  (cd "$OUT" && shasum -a 256 "$(basename "$ZIP")" > SHA256SUMS)
+  echo "Beta ready at $ZIP"
+  exit 0
+fi
 bash "$ROOT/scripts/create-appcast.sh" "$ZIP"
 
 echo
