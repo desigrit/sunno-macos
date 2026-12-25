@@ -2,7 +2,7 @@
 
 **Live captions for the conversation in front of you, running entirely on your own Mac.**
 
-[Compare speech models](#speech-models) · [Whisper processing time](#whisper-processing-time) · [Windows models](https://github.com/desigrit/sunno#speech-models)
+[Interview benchmarks](#interview-benchmarks) · [Model guide](#speech-models) · [Whisper processing time](#whisper-processing-time) · [Windows app](https://github.com/desigrit/sunno)
 
 ![Sunno captioning a four person conversation, with each speaker labelled](docs/screenshots/main.png)
 
@@ -33,50 +33,80 @@ sooner. Update from Settings or the Sunno menu. See
 
 ## What it does
 
+### Interview benchmarks
+
+With **Whisper large-v3**, median word lag was **575 ms** on a Quadro RTX 8000 and
+**5,495 ms** on an M1 Max, a **9.6×** difference. With **Nemotron Live**, the medians
+were just **3 ms** apart.
+Nemotron processes speech in 560 ms chunks and carries context from one chunk to the next.
+
+![Median stable word lag for ten shared methods. Whisper large-v3 matched 101 timed words on both systems. Nemotron Live took 672 ms on Windows and 675 ms on Mac, matching 96 and 97 words respectively.](docs/benchmarks/interview-comparison.svg)
+
+Sunno Beta replayed the same 18 English interview excerpts and two silence checks in real time
+on both machines, once per method after warm-up. Word lag runs from the end of a spoken word
+until it stays in the caption. Six excerpts supplied 101 timed words. The counts show how
+many matched and contributed to each result.
+
+<details>
+<summary><strong>All 32 runs</strong> · First caption, median and p95 word lag, edits and missed reviews</summary>
+
+#### Windows on the Quadro RTX 8000
+
+**Whisper Turbo with TensorRT** delivered the first caption in **563 ms** and settled words
+in **284 ms** at the median. **Parakeet + Turbo** settled words in **328 ms** and withdrew
+29 words per 100 reference words, compared with 55 for Turbo with TensorRT.
+
+![All 17 Windows results ordered by median word lag. Distil-Whisper recorded 297 ms median lag and 683 ms at p95, matching 100 of 101 words.](docs/benchmarks/windows-runs.svg)
+
+#### macOS on the M1 Max
+
+**Parakeet + Whisper** and **Nemotron + Whisper** both matched all 101 timed words.
+Parakeet had the shorter median lag (**381 vs 636 ms**), but the order reversed at the
+95th percentile (**12.43 vs 1.28 seconds**). Both had two reviews time out.
+
+![All 15 Mac results ordered by median word lag. Parakeet Live had the lowest median at 299 ms, with 79 matched words and one missing final caption.](docs/benchmarks/mac-runs.svg)
+
+In a pairing, the first model supplies live captions and the second checks completed phrases.
+The p95 mark shows the delay by which 95% of matched words had settled.
+
+</details>
+
+[How the benchmark works](docs/benchmarks/README.md) ·
+[All 32 results as CSV](docs/benchmarks/interview-results.csv)
+
 ### Speech models
 
-Open **Speech model** in the sidebar. On Apple silicon with macOS 13.3 or later, try
-**Whisper small** for multilingual conversations or **Kroko** for lightweight English captions.
-On macOS 26 or later, **Apple Speech + Whisper** can show words while the larger model
-prepares to check completed phrases.
+Open **Speech model** in the sidebar. The regular releases offer the models below.
+Sunno Beta tests additional engines and ways of combining them.
 
-| Model (parameters) | Download | Languages | What to expect |
-|---|---:|---|---|
-| Whisper large-v3 (1.55B) | 3.09 GB | 100 + Auto | Handles varied accents well. Can lag behind fast speech. |
-| Distil-Whisper large-v3 (756M) | 1.52 GB | English | Smaller decoder for faster English captions. |
-| Whisper medium (769M) | 1.53 GB | 99 + Auto | Multilingual at about the size of Distil-Whisper. |
-| Whisper small (244M) | 490 MB | 99 + Auto | Less work per phrase than medium. |
-| Whisper base (74M) | 145 MB | 99 + Auto | Smallest multilingual download. |
-| Zipformer | 69 MB | English | Streams on CPU in lowercase without punctuation. |
-| Kroko | 68 MB | English | Streams on CPU with capitals and punctuation. |
-| Apple Speech | macOS-managed | Apple locales | Live captions on macOS 26 or later. |
-| Apple Speech + Whisper | Apple Speech + 3.09 GB | Compatible Apple locales | Apple captions with large-v3 corrections on macOS 26 or later. |
+![Sunno model guide. Windows x64 and Apple silicon offer Whisper base through large-v3. Windows ARM64 offers base and tiny. All three support Zipformer and Kroko.](docs/benchmarks/model-guide.svg)
 
-Downloads are estimates from the [model picker](server/models.py). Whisper runs through
-WhisperKit and Core ML. Apple manages its own language downloads.
-Parameter counts (M for millions, B for billions) come from [Whisper](https://github.com/openai/whisper#available-models-and-languages)
-and [Distil-Whisper](https://huggingface.co/distil-whisper/distil-large-v3).
+- **For multilingual speech**, choose Whisper and set a language or use **Auto**. On Windows x64,
+  Whisper uses the CPU or an NVIDIA GPU. Native ARM64 uses ONNX Runtime GenAI. Apple silicon
+  uses WhisperKit with Core ML.
+- **For lightweight English captions**, Kroko includes capitalization and punctuation. Zipformer
+  produces lowercase text. Both stream on the CPU.
+- **For Apple Speech + Whisper**, Apple provides the live words and large-v3 checks completed
+  phrases. Choose a language both support.
+
+[Model specs and platform requirements in text](docs/benchmarks/README.md#model-specifications)
 
 ### Whisper processing time
 
-On a Core i9-14900K, moving from Whisper medium to small saves about **1.45 seconds**
-per pass. On an M1 Max with WhisperKit, it saves about **one second**. A shorter pass
-leaves more time for the next caption.
+<details>
+<summary>Compare single-pass decoding on Intel, NVIDIA, Snapdragon and Apple silicon</summary>
 
-| Model | Windows CPU | Windows GPU | Mac CPU | Mac WhisperKit |
-|---|---:|---:|---:|---:|
-| Whisper large-v3 | 4,400 ms | 650 ms | 4,684 ms | 2,497 ms |
-| Distil-Whisper large-v3 | 3,610 ms | 500 ms | No data | No data |
-| Whisper medium | 2,260 ms | 550 ms | 2,683 ms | 1,362 ms |
-| Whisper small | 810 ms | 250 ms | 1,177 ms | 370 ms |
-| Whisper base | 405 ms | 55 ms | 698 ms | 136 ms |
+A shorter decode leaves more time for the next update. Live caption delay also depends on
+when Sunno starts decoding and how often it revises a phrase.
 
-These are times for a single decode. Live caption delay also includes waiting for speech
-and updating the text. Compare models within a column because the Windows and Mac
-tests used different clips and settings.
+![Single-pass Whisper results. Small took 810 ms on a Core i9, 250 ms on a Quadro RTX 8000 and 370 ms through WhisperKit on an M1 Max. Snapdragon X Elite ran base in 519 ms in Balanced mode.](docs/benchmarks/whisper-decode.svg)
 
-- [Windows reference times](https://github.com/desigrit/sunno/blob/master/server/hardware.py) come from the model picker. They use a Core i9-14900K (16 threads, INT8) and a Quadro RTX 8000 (CUDA, FP16) with clips lasting 2, 4 and 8 seconds. The base CPU time is an estimate.
-- [Mac measurements](https://github.com/desigrit/sunno-macos/blob/main/docs/MACOS-PORT.md#whisperkit-measured) use the same six seconds of speech on an M1 Max for both CTranslate2 on the CPU and WhisperKit with the GPU and Neural Engine.
+The Windows and Mac tests used different clips and settings. Compare models within a test.
+The interview benchmark above uses identical audio across machines.
+
+[Decode settings, memory measurements and Moonshine results](docs/benchmarks/README.md#reference-tests)
+
+</details>
 
 ### Spoken language and translation
 
@@ -381,7 +411,7 @@ No captioning system is perfect, and anyone who tells you otherwise is selling s
   late.
 
   **The delay estimates in the model picker are the measured ones**, taken on an M1 Max, and
-  they match the WhisperKit column in the table above. They are not rescaled for a faster Mac, because the
+  they match the [WhisperKit measurements](#whisper-processing-time). They are not rescaled for a faster Mac, because the
   benchmark the app has measures the processor and says nothing about the Neural Engine,
   so a newer machine is quoted these figures until it has run the model once, after which the
   picker quotes what that machine has actually been seen doing.
