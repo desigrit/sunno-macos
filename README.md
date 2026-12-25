@@ -1,48 +1,68 @@
 # Sunno for macOS
 
-**Live captions for the conversation in front of you, running entirely on your own Mac.**
+**Live captions for conversations, calls and videos on macOS.**
 
-[Interview benchmarks](#interview-benchmarks) · [Model guide](#speech-models) · [Whisper processing time](#whisper-processing-time) · [Windows app](https://github.com/desigrit/sunno)
+Choose your microphone, the audio playing on your Mac, or both.
+Once you download a speech model, captioning works offline. Your audio stays on your Mac.
 
-![Sunno captioning a four person conversation, with each speaker labelled](docs/screenshots/main.png)
+[Install](#installing) · [Mac latency](#caption-latency-on-macos) · [Model guide](#speech-models) · [Interview benchmarks](#interview-benchmarks) · [Windows app](https://github.com/desigrit/sunno)
 
----
+![Sunno captioning a four-person conversation, with each speaker labelled](docs/screenshots/main.png)
 
 ## Why this exists
 
 I kept missing things.
 
-Not the big things. I hear those. It is the small ones that go past: the end of a sentence when
-someone turns their head, the name of the restaurant, the punchline everyone else laughs at. You
-nod along and hope nobody asks a follow up question. If you have done that, you already know why
-this app exists.
+The end of a sentence when someone turned their head.
+The name of the restaurant. The punchline everyone else laughed at. If you’ve ever nodded
+along and hoped nobody would ask a follow-up question, you know why I built Sunno.
 
-Sunno means "listen" in Hindi and Urdu.
-
-Read about the [product decisions and model judgment](#product-decisions-and-model-judgment),
-[how I worked with AI](#how-i-worked-with-ai), and [what I pushed back on](#what-i-pushed-back-on).
-
-This is the Mac version of [Sunno](https://github.com/desigrit/sunno), which started on Windows.
-
-Release 1.0.95.0 matches the Windows release number. The macOS bundle version is 1.0.95.
-Collapse the speaker and model sidebar using the top-right chevron. It becomes a slim rail with an expand arrow, and Sunno remembers your choice.
-The Apple Speech + Whisper mode starts captions while Whisper prepares corrections in the
-background. Cached model loading and deferred startup work help the engine become ready
-sooner. Update from Settings or the Sunno menu. See
-[release setup](docs/UPDATES.md) for the GitHub Actions build and signing workflow.
+Sunno means “listen” in Hindi and Urdu.
 
 ## What it does
 
-### Interview benchmarks
+- **Follow a conversation.** Read the words as people speak. Speaker labels show who said what.
+- **Caption both sides of a call.** Choose **Default input + system audio** to combine your microphone and playback in one transcript.
+- **Watch a video.** Keep a strip of captions above the video in compact mode. Adjust the text size or copy a passage.
+- **Read in another language.** Choose [Translate to](#spoken-language-and-translation) to translate each phrase as the speaker finishes it.
+- **Save a conversation.** Start a [recording](#recording) to keep the audio and a transcript with timestamps.
 
-Sunno Beta ran 17 methods on Windows and 15 on macOS. Both systems replayed the same
-18 English interview excerpts and two silence checks in real time, once per method after warm-up.
+## Caption latency on macOS
 
-**Word latency** measures the time from the end of a spoken word to its last uninterrupted
-appearance in the captions. The chart compares the ten methods tested on both systems.
-Each median includes only matches among 101 timed reference words.
+A few seconds of lag can cost me my turn to reply. With Whisper large-v3 on the [same interview clips](#interview-benchmarks),
+the median delay from the end of a spoken word to its final appearance in the captions was
+**5.5 seconds** on my M1 Max and **0.58 seconds** on my Windows PC with a Quadro RTX 8000.
+I’m testing whether a streaming model can keep up with the speaker while Whisper corrects
+mistakes without making me reread whole lines.
+
+## Speech models
+
+**Whisper small** runs faster than large-v3 on the M1 Max. On macOS 26 or later,
+**Apple Speech + Whisper** starts live captions with Apple Speech while large-v3 loads
+to check completed phrases.
+
+![Sunno model guide. Windows x64 and Apple silicon offer Whisper base through large-v3. Windows ARM64 offers base and tiny. All three support Zipformer and Kroko.](docs/benchmarks/model-guide.svg)
+
+For English on the CPU, **Kroko** adds punctuation and capitalization. **Zipformer** produces lowercase text.
+Multilingual **Whisper** models let you select a language or use **Auto** to detect it.
+
+[Model specifications and platform requirements](docs/benchmarks/README.md#model-specifications) · [Whisper processing time](#whisper-processing-time)
+
+## Interview benchmarks
+
+Sunno Beta replayed 18 English interview clips and two silence checks in real time, once
+per method after warm-up. I tested 17 methods on Windows and 15 on macOS, including
+experimental engines. The chart compares the ten methods that ran on both systems.
+
+I measured **word latency** for 101 time-stamped words across six clips. The clock starts
+when the speaker finishes a word and stops when that word appears and stays in the caption.
+Only matched words count toward the median.
 
 ![Median word latency for ten shared methods. Whisper large-v3 matched 101 timed words on both systems. Nemotron Live took 672 ms on Windows and 675 ms on Mac, matching 96 and 97 words respectively.](docs/benchmarks/interview-comparison.svg)
+
+With **Nemotron Live**, median word latency was almost identical on Windows (672 ms)
+and Mac (675 ms). It matched 96 of the 101 timed words on Windows and 97 on Mac.
+**Whisper large-v3** matched all 101 on both.
 
 <details>
 <summary>All 32 runs by platform</summary>
@@ -67,22 +87,6 @@ Both had two review timeouts.
 
 [Methodology](docs/benchmarks/README.md) · [Aggregate results (CSV)](docs/benchmarks/interview-results.csv)
 
-### Speech models
-
-The **Speech model** picker lists the options available in your build. The charts above
-include additional experimental engines available in Sunno Beta.
-
-![Sunno model guide. Windows x64 and Apple silicon offer Whisper base through large-v3. Windows ARM64 offers base and tiny. All three support Zipformer and Kroko.](docs/benchmarks/model-guide.svg)
-
-- **Multilingual Whisper** supports a fixed language or **Auto**. Windows x64 uses the CPU or an
-  NVIDIA GPU. Windows ARM64 uses ONNX Runtime GenAI. Apple silicon uses WhisperKit with Core ML.
-- **Kroko and Zipformer** stream English on the CPU. Kroko includes capitalization and
-  punctuation. Zipformer produces lowercase text.
-- **Apple Speech + Whisper** uses Apple Speech for live captions and large-v3 for corrections
-  in languages both models support.
-
-[Model specifications and platform requirements](docs/benchmarks/README.md#model-specifications)
-
 ### Whisper processing time
 
 <details>
@@ -98,95 +102,7 @@ audio across systems.
 
 </details>
 
-### Spoken language and translation
-
-In the sidebar, expand **Language** and choose **Spoken language** to search by name. English is the default.
-Choose a language to keep captions in it, or choose **Auto** on a multilingual Whisper model.
-Auto shows the language it detects and waits for sustained speech before switching. English-only
-models show English. Sunno remembers your preference when you return to a compatible model.
-
-Choose **Translate to** to read completed phrases in another language. The first use downloads
-a 638 MB translation model. Recognition and translation run on your device. Saved transcripts
-keep the original words and timestamps alongside completed translations.
-
-
-Point it at a microphone and it writes down what people are saying, as they say it. Put it near
-the table at dinner, beside you in a meeting, or pass a small mic to whoever is talking.
-
-- **Captions what your Mac is playing,** which covers video calls, YouTube, podcasts, films.
-  There is no equivalent of Windows' loopback capture here, so Sunno uses ScreenCaptureKit and
-  explains itself before macOS asks. See [System audio](#system-audio) below.
-- **Labels who is speaking.** A four way conversation reads like a conversation instead of one
-  long paragraph. Rename anyone, and mark which one is you so your own lines step back.
-- **Shows how long you have been recording,** and says "No audio" rather than counting on
-  cheerfully when sound stops arriving. A clock that keeps climbing over a dead microphone is
-  the one failure this app can least afford.
-- **Handles accented speech well**, which is why the engine is Whisper rather than something
-  faster.
-- **Saves a conversation when you want one.** Press record and Sunno writes the audio and its
-  transcript to your Mac when you stop, with speaker labels and timestamps. Nothing is
-  recorded unless you ask, the folder is not even created until the first save, and nothing is
-  uploaded either way. See [Recording](#recording).
-- **Compact mode**, always on top, adjustable text size, and you can select and copy any part of
-  the transcript. Hover an uncertain word to see how confident the model was.
-
-## It runs on your Mac. All of it.
-
-This matters more than any feature.
-
-Captioning apps usually stream your microphone to a company's servers. That means the
-conversation at your dinner table, with your family in it, leaves your house. People who have not
-thought about it will still feel it, and they are right to.
-
-Sunno does the recognition on your own machine. No account, no sign in, no telemetry, no server
-to send anything to. Turn off your Wi-Fi and it works exactly the same. The people around you are
-not being uploaded anywhere, and you can tell them so honestly.
-
-Sunno downloads speech models when you choose them. It also contacts GitHub when you click
-**Check for Updates** in **Settings > Updates** or the **Sunno** menu. Update checks are manual;
-audio and transcripts are never included. Captioning works offline once a model is downloaded.
-
-Two things get written to disk, and both are yours: a pinned speaker's name and voice
-fingerprint, so Sunno recognises them next time, and any recording you deliberately make.
-
-Two things it deliberately does not do. Device names never reach a log or the diagnostics
-export: a capture device called "Headset (R-Phonak hearing aid)" tells the reader that the user
-wears a hearing aid, which is health information arriving through a field nobody thinks of as
-sensitive. And the diagnostics report is built as an allow-list rather than a filter, because a
-filter has to anticipate every category of secret and an allow-list only emits what somebody
-deliberately put on it.
-
-## Product decisions and model judgment
-
-Bringing Sunno to Mac meant checking the Windows choices again. The same model can behave differently on another computer, including how fast it runs and how certain it sounds.
-
-### Tradeoffs I made
-
-**Try fast captions followed by corrections.** I chose to add Apple Speech and an optional mode where Whisper checks its completed lines. The existing Whisper choices stayed available for comparison. Early words may help people follow along, but later changes can make them reread. Running both models also uses more memory and power. The comparison build exists; better speed or accuracy still needs to be demonstrated. [Design and checks](docs/STREAMING.md)
-
-**Keep old corrections from delaying new speech.** Sunno handles live captions and corrections separately. Only two corrections can wait at once, and work more than 12 seconds old is skipped. If a correction fails, the first caption stays. We give up some possible improvements to keep the conversation moving. A late correction also cannot bring back cleared captions or overwrite a speaker edit. [Correction rules](docs/STREAMING.md#what-changed)
-
-**Hide a confidence score that does not travel well.** We checked the same three clips with the same small model on Windows and Mac. Using the Windows scoring rule, one clip scored 89 on Windows and 100 on Mac; another scored 0 and 48. That made the Mac sound more reassuring without showing that its words were more accurate.
-
-The Mac clarity badge stays hidden until we can check a new scoring rule. Three clips exposed the problem but were too few to establish a replacement. Even on Windows, this score reflects the model's confidence, not the chance that every word is correct. [The comparison](docs/MACOS-PORT.md#the-clarity-score-does-not-transfer-unchanged)
-
-### How I worked with AI
-
-I asked whether Sunno was making good use of the Mac's hardware, including the M1 Max I could test. AI helped investigate, change the code and check that captions stayed in order when corrections arrived.
-
-I chose changes that process new audio without repeatedly redoing earlier work where possible, adjust update timing to the computer, and let me compare two captioning approaches in the same app. I left another way to run the models, called MLX, for a later comparison.
-
-### What I pushed back on
-
-I questioned whether we were getting enough from the hardware. I wanted to test changes on the older M1 Max too, rather than assume results from a newer chip would carry over.
-
-Keeping the existing models made comparison possible. Getting a new mode to run was a useful first step, but it was not enough to make it the default.
-
-### What I would measure next
-
-I would use the same accented speech, names, technical terms and long webinar turns across the available modes. I want to compare delay, word errors, useful corrections, distracting changes, memory and battery use.
-
-The next question is which captions people can comfortably follow. The [current checks](docs/STREAMING.md#validation-of-the-030-comparison-build) cover software behavior and note hardware checks that were skipped; they do not establish which mode is best.
+[Product decisions](#product-decisions-and-model-judgment) · [How I worked with AI](#how-i-worked-with-ai) · [What I pushed back on](#what-i-pushed-back-on)
 
 ## Installing
 
@@ -214,46 +130,179 @@ your Mac is *playing* (a call, a film, a video), it also needs **Privacy & Secur
 System Audio Recording**, and macOS never prompts for that one. Switch Sunno on there yourself
 and reopen it. The app explains this at the point you need it.
 
-**Then pick a model**, which downloads it. `small` is the one to choose: accurate enough for most
-rooms and comfortably ahead of the conversation. The first launch after a download sits on
-"Loading the model" for a minute or so while Core ML compiles it for your particular Mac. That
-happens once per model and never again.
+**Choose a speech model.** Sunno downloads it on first use. Core ML compiles each
+WhisperKit model for your Mac the first time you load it.
+
+## Using Sunno
+
+### Spoken language and translation
+
+In the sidebar, expand **Language** and choose **Spoken language** to search by name. English is the default.
+Choose a language to keep captions in it, or choose **Auto** on a multilingual Whisper model.
+Auto shows the language it detects and waits for sustained speech before switching. English-only
+models show English. Sunno remembers your preference when you return to a compatible model.
+
+Choose **Translate to** to read completed phrases in another language. The first use downloads
+a 638 MB translation model. Recognition and translation run on your device. Saved transcripts
+keep the original words and timestamps alongside completed translations.
+
+<details>
+<summary>Speaker labels, updates and Apple Speech</summary>
+
+### Everyday use
+
+To follow a call, [enable system audio](#system-audio). Rename speakers and mark your
+own lines so they stand out less. The timer shows how long you’ve been recording.
+If sound stops arriving, Sunno shows “No audio”.
+
+Use the chevron to collapse the sidebar. Sunno remembers your choice. To update,
+choose **Check for Updates** in **Settings > Updates** or the **Sunno** menu.
+See [release setup](docs/UPDATES.md) for the GitHub Actions build and signing workflow.
+
+### Apple Speech and Whisper
+
+Apple Speech streams captions on macOS 26 or later. macOS manages the speech model for
+your chosen locale. **Apple Speech + Whisper** uses the languages both engines support.
+It keeps the live text if a correction fails or arrives too late.
+
+WhisperKit uses Core ML. To compare streaming with Whisper’s repeated passes over a growing
+phrase, see the [streaming checks](docs/STREAMING.md).
+
+</details>
+
+<details>
+<summary>Model picker and compact mode</summary>
 
 ![The model picker, with delay estimates and download sizes](docs/screenshots/models.png)
 
-Compact mode keeps the captions on top of whatever you are doing, and nothing else:
-
 ![Compact mode, showing only the last few lines](docs/screenshots/compact.png)
+
+</details>
+
+## It runs on your Mac. All of it.
+
+Sunno recognizes speech and translates captions on your Mac. There’s no account or telemetry.
+After setup you can turn off Wi-Fi and keep captioning. Your conversations are not being uploaded anywhere.
+
+Sunno connects to download models and to check GitHub when you request an update.
+Device names can reveal private details, so Sunno omits them from logs and uses an allowlist for diagnostic reports.
+
+If you pin a speaker, their name and voice fingerprint are written to disk so Sunno can
+recognize them next time. Sunno saves audio and transcripts only when you record.
+
+## Product decisions and model judgment
+
+Bringing Sunno to Mac meant checking the Windows choices again. The same model can behave differently on another computer, including how fast it runs and how certain it sounds.
+
+### Tradeoffs I made
+
+**Try fast captions followed by corrections.** I chose to add Apple Speech and an optional mode where Whisper checks its completed lines. The existing Whisper choices stayed available for comparison. Early words may help people follow along, but later changes can make them reread. Running both models also uses more memory and power. [Design and checks](docs/STREAMING.md)
+
+**Keep old corrections from delaying new speech.** Sunno handles live captions and corrections separately. Only two corrections can wait at once, and work more than 12 seconds old is skipped. If a correction fails, the first caption stays. We give up some possible improvements to keep the conversation moving. A late correction also cannot bring back cleared captions or overwrite a speaker edit. [Correction rules](docs/STREAMING.md#what-changed)
+
+**Hide a confidence score that does not travel well.** We checked the same three clips with the same small model on Windows and Mac. Using the Windows scoring rule, one clip scored 89 on Windows and 100 on Mac; another scored 0 and 48. That made the Mac sound more reassuring without showing that its words were more accurate.
+
+The Mac clarity badge stays hidden until we can check a new scoring rule. Three clips exposed the problem but were too few to establish a replacement. Even on Windows, this score reflects the model's confidence, not the chance that every word is correct. [The comparison](docs/MACOS-PORT.md#the-clarity-score-does-not-transfer-unchanged)
+
+### How I worked with AI
+
+I asked whether Sunno was making good use of the Mac's hardware, including the M1 Max I could test. AI helped investigate, change the code and check that captions stayed in order when corrections arrived.
+
+I chose changes that process new audio without repeatedly redoing earlier work where possible, adjust update timing to the computer, and let me compare two captioning approaches in the same app. I left another way to run the models, called MLX, for a later comparison.
+
+### What I pushed back on
+
+I questioned whether we were getting enough from the hardware. I wanted to test changes on the older M1 Max too, rather than assume results from a newer chip would carry over.
+
+Keeping the existing models made comparison possible. Getting a new mode to run was a useful first step, but it was not enough to make it the default.
+
+### What I would measure next
+
+I want to review the corrections on accented speech, names and technical terms. How often
+does a second pass fix a word, and how often does it change a line I’ve already read?
+I also want to measure memory and battery use over a full webinar.
+[Streaming validation](docs/STREAMING.md#validation-of-the-030-comparison-build)
+
+## Recording
+
+Press the record button, left of the compact-mode button. Sunno writes the audio and its
+transcript when you stop.
+
+```
+~/Sunno/Recordings/Recording/
+  audio.m4a         AAC, 16 kHz mono, about 23 MB an hour
+  transcript.json   speakers, timings, per word offsets
+  transcript.txt    plain text with speaker labels and timestamps
+```
+
+Change the folder in Settings. A few things worth knowing:
+
+- **Nothing is written until you press record.** The folder is not created until the first
+  save, so an install that never records leaves no trace.
+- **Not in Documents, on purpose.** macOS offers to sync Desktop and Documents into iCloud
+  Drive, and it is switched on for a great many people who never chose it deliberately. A
+  recording of a meeting, made by an app whose whole claim is that conversations stay on the
+  machine, should not be uploaded because of a setting nobody read.
+- **A recording ends when you stop it or quit Sunno, and not before.** Pausing, swapping
+  microphone, changing speech model and a dropped USB cable are all gaps inside one recording
+  rather than the end of it.
+- **An interrupted recording is finished on the next launch** rather than lost. Audio is
+  appended as it arrives and each line is written as it is decoded, so a process that dies
+  mid-meeting costs you the sentence being spoken and nothing more.
+- **The audio is the recogniser's own 16 kHz mono stream**, tapped before any conditioning.
+  Right for speech and not archival, but it does mean the audio and the transcript can never
+  disagree, because they are the same samples.
+
+The m4a is produced by `afconvert`, which every Mac already has, so nothing has to be
+installed and the app carries no encoder of its own.
+
+## System audio
+
+Choose **Default input + system audio** in the audio menu to caption both sides of a call.
+Sunno mixes your default microphone and audio playing on your Mac into one transcript.
+If you record, the recording includes the same mix.
+
+Input switching keeps the speech engine, captions and active recording alive.
+Choose `macOS default (Input)` to follow the Mac's default microphone, or select a
+named microphone to pin that device. System audio remains `System audio (this Mac)`
+because it captures application audio, not one output device. See
+[audio recovery and real-Mac checks](docs/AUDIO-RECOVERY.md) for behavior, automated
+coverage and the hardware tests that still need a Mac.
+
+macOS has no equivalent of the Windows loopback capture, and it files system audio under the
+screen recording permission. So the app says, in its own words and before the system asks, that
+it needs that permission because that is where the audio lives and that no picture of your screen
+is read or kept.
+
+Two things are worth knowing, because both surprised me:
+
+- **macOS never prompts for screen recording.** It denies the request and adds the app to the
+  list in Privacy & Security silently. You have to switch Sunno on there yourself and reopen it.
+  The app says so rather than leaving you waiting for a dialog that is not coming.
+- Choosing **System audio (this Mac)** in the device menu is all there is to it after that. It
+  appears alongside the microphones.
+
+## Honest about what it cannot do
+
+- **Caption delay depends on the model.** On the M1 Max, Whisper base and small took
+  less than a second per [decode](#whisper-processing-time). Medium and large-v3 took longer.
+  The picker starts with [M1 Max measurements](docs/MACOS-PORT.md) and updates the estimate
+  after the model runs on your Mac.
+- **Word confidence varies by engine.** Sunno hides the clarity score on Mac because the
+  [same scoring rule](#tradeoffs-i-made) gave very different results on Windows and macOS.
+- **Short turns can go unlabelled.** Speaker identification needs a few seconds of speech.
+  It can miss quick exchanges or mistake one similar voice for another.
+- **Room noise and overlapping speech** make it harder to pick out individual words.
+  Move the microphone closer to the speaker when you can.
 
 ## Building
 
-### Streaming comparison build (0.3.0)
-
-The speech-model picker now offers two additional choices on macOS 26 or later:
-
-- **Apple Speech**: on-device English streaming with provisional and final captions.
-  macOS installs its English model when you select this option. Availability is checked on
-  the device; if setup fails, choose a Whisper model or retry setup.
-- **Apple Speech + Whisper**: the same live captions, followed by optional large-v3 corrections
-  in place. It needs both models and uses more memory and power. Corrections never block the
-  live recognition worker. At most two corrections wait in the queue; corrections more than
-  12 seconds old are skipped, leaving the native caption intact.
-
-Existing Whisper choices remain available for comparison and existing preferences are kept.
-Zipformer and Kroko now maintain recognition state across updates. All engines receive
-causally conditioned audio, so earlier samples are not changed by later words. Whisper still
-re-decodes an utterance snapshot; it is not a stateful streaming model.
-
-Update cadence adapts to measured decode time. Streaming starts with a 160 ms cadence;
-snapshot engines start at 450 ms, backing off under load up to 1.5 seconds. These are scheduling
-intervals, **not measured caption delays**. The existing silence endpoint remains 520 ms.
-Use `--fixed-timing` when testing a fixed cadence from the command line.
+<details>
+<summary>Build, package and test the Mac app</summary>
 
 The build needs a macOS 26+ SDK for the Apple Speech helper. The app and existing Whisper
 engines retain the macOS 13.3 runtime minimum. Native speech uses no cloud fallback. Apple
 manages its model assets and may update them independently of Sunno.
-
-Validation and comparison instructions: [streaming checks](docs/STREAMING.md).
 
 ```bash
 git clone https://github.com/desigrit/sunno-macos.git
@@ -329,98 +378,29 @@ The second compares `Theme.swift` against the Windows app's `App.xaml`. It is th
 that needs the other repository, and it reports a skip rather than a pass when there is no
 checkout to compare against. Clone `desigrit/sunno` beside this one, or set `SUNNO_WINDOWS_REPO`.
 
-## Recording
+### Streaming comparison build (0.3.0)
 
-Press the record button, left of the compact-mode button. Sunno writes the audio and its
-transcript when you stop.
+The 0.3.0 comparison build introduced two options on macOS 26 or later.
 
-```
-~/Sunno/Recordings/Recording/
-  audio.m4a         AAC, 16 kHz mono, about 23 MB an hour
-  transcript.json   speakers, timings, per word offsets
-  transcript.txt    plain text with speaker labels and timestamps
-```
+- **Apple Speech**: on-device English streaming with provisional and final captions.
+  macOS installs its English model when you select this option. Availability is checked on
+  the device; if setup fails, choose a Whisper model or retry setup.
+- **Apple Speech + Whisper**: the same live captions, followed by optional large-v3 corrections
+  in place. It needs both models and uses more memory and power. Corrections never block the
+  live recognition worker. At most two corrections wait in the queue; corrections more than
+  12 seconds old are skipped, leaving the native caption intact.
 
-Change the folder in Settings. A few things worth knowing:
+Existing Whisper choices remain available for comparison and existing preferences are kept.
+Zipformer and Kroko now maintain recognition state across updates. All engines receive
+causally conditioned audio, so earlier samples are not changed by later words. Whisper still
+re-decodes an utterance snapshot; it is not a stateful streaming model.
 
-- **Nothing is written until you press record.** The folder is not created until the first
-  save, so an install that never records leaves no trace.
-- **Not in Documents, on purpose.** macOS offers to sync Desktop and Documents into iCloud
-  Drive, and it is switched on for a great many people who never chose it deliberately. A
-  recording of a meeting, made by an app whose whole claim is that conversations stay on the
-  machine, should not be uploaded because of a setting nobody read.
-- **A recording ends when you stop it or quit Sunno, and not before.** Pausing, swapping
-  microphone, changing speech model and a dropped USB cable are all gaps inside one recording
-  rather than the end of it.
-- **An interrupted recording is finished on the next launch** rather than lost. Audio is
-  appended as it arrives and each line is written as it is decoded, so a process that dies
-  mid-meeting costs you the sentence being spoken and nothing more.
-- **The audio is the recogniser's own 16 kHz mono stream**, tapped before any conditioning.
-  Right for speech and not archival, but it does mean the audio and the transcript can never
-  disagree, because they are the same samples.
+Update cadence adapts to measured decode time. Streaming starts with a 160 ms cadence;
+snapshot engines start at 450 ms, backing off under load up to 1.5 seconds. These are scheduling
+intervals, **not measured caption delays**. The existing silence endpoint remains 520 ms.
+Use `--fixed-timing` when testing a fixed cadence from the command line.
 
-The m4a is produced by `afconvert`, which every Mac already has, so nothing has to be
-installed and the app carries no encoder of its own.
-
-## System audio
-
-Choose **Default input + system audio** in the audio menu to caption both sides of a call.
-Sunno mixes your default microphone and audio playing on your Mac into one transcript.
-If you record, the recording includes the same mix.
-
-Input switching keeps the speech engine, captions and active recording alive.
-Choose `macOS default (Input)` to follow the Mac's default microphone, or select a
-named microphone to pin that device. System audio remains `System audio (this Mac)`
-because it captures application audio, not one output device. See
-[audio recovery and real-Mac checks](docs/AUDIO-RECOVERY.md) for behavior, automated
-coverage and the hardware tests that still need a Mac.
-
-macOS has no equivalent of the Windows loopback capture, and it files system audio under the
-screen recording permission. So the app says, in its own words and before the system asks, that
-it needs that permission because that is where the audio lives and that no picture of your screen
-is read or kept.
-
-Two things are worth knowing, because both surprised me:
-
-- **macOS never prompts for screen recording.** It denies the request and adds the app to the
-  list in Privacy & Security silently. You have to switch Sunno on there yourself and reopen it.
-  The app says so rather than leaving you waiting for a dialog that is not coming.
-- Choosing **System audio (this Mac)** in the device menu is all there is to it after that. It
-  appears alongside the microphones.
-
-## Honest about what it cannot do
-
-No captioning system is perfect, and anyone who tells you otherwise is selling something.
-
-- **The bigger models still lag.** On an M1 Max, Whisper base and small both stayed under
-  one second per pass. Medium and large-v3 took longer. See the [processing times](#whisper-processing-time)
-  for each model. Zipformer and Kroko stream as you speak.
-
-  `small` is the sweet spot: accurate enough for most rooms and comfortably ahead of the
-  conversation. `large-v3` is the most accurate on accented speech and you will see it arrive
-  late.
-
-  **The delay estimates in the model picker are the measured ones**, taken on an M1 Max, and
-  they match the [WhisperKit measurements](#whisper-processing-time). They are not rescaled for a faster Mac, because the
-  benchmark the app has measures the processor and says nothing about the Neural Engine,
-  so a newer machine is quoted these figures until it has run the model once, after which the
-  picker quotes what that machine has actually been seen doing.
-  [`docs/MACOS-PORT.md`](docs/MACOS-PORT.md) has the measurements behind it.
-- **The clarity score is off on this engine.** It is hidden rather than shown wrong: WhisperKit
-  reports the confidence Whisper had in a different range from the Windows build, so the badge
-  stays away until the mapping is re-derived rather than telling you that you were heard more
-  clearly than you were.
-- **Microphone placement matters more than the model.** Moving from a distant tabletop mic to a
-  close talking one is worth roughly twice the accuracy, which is more than any model change
-  available.
-- **Speaker labels are best effort.** Short turns like "yeah" or "okay, fine" are left unlabelled
-  rather than guessed at, because embeddings need two to three seconds of speech to be
-  dependable. Naming the people you talk to most is the single biggest improvement.
-- **Overlapping speech degrades badly.** When two people talk at once, single channel recognition
-  of any kind struggles.
-
-It is a tool for catching more of what is said, not a court transcript. Used that way, it is
-genuinely useful.
+</details>
 
 ## How it fits together
 
@@ -434,6 +414,9 @@ A disposable Swift service owns capture; the Python engine supervises it and doe
 A SwiftUI app displays the results and talks to the engine
 over a local WebSocket. They are separate processes on purpose: a crash in inference leaves the
 window alive and reconnecting instead of taking the app down mid-conversation.
+
+<details>
+<summary>Source directories and implementation decisions</summary>
 
 | Directory | Contents |
 |---|---|
@@ -478,6 +461,8 @@ the name of somebody the user just asked the app to forget.
 
 **There is no AccentColor asset, on purpose.** Without one, `Color.accentColor` follows the system
 accent the user chose. The brand teal lives in `Theme.ink` and is used only for the mark.
+
+</details>
 
 ## Licence
 
