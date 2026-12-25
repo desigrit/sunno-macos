@@ -2,6 +2,8 @@
 
 **Live captions for the conversation in front of you, running entirely on your own Mac.**
 
+[Compare speech models](#speech-models) · [Whisper processing time](#whisper-processing-time) · [Windows models](https://github.com/desigrit/sunno#speech-models)
+
 ![Sunno captioning a four person conversation, with each speaker labelled](docs/screenshots/main.png)
 
 ---
@@ -30,6 +32,51 @@ sooner. Update from Settings or the Sunno menu. See
 [release setup](docs/UPDATES.md) for the GitHub Actions build and signing workflow.
 
 ## What it does
+
+### Speech models
+
+Open **Speech model** in the sidebar. On Apple silicon with macOS 13.3 or later, try
+**Whisper small** for multilingual conversations or **Kroko** for lightweight English captions.
+On macOS 26 or later, **Apple Speech + Whisper** can show words while the larger model
+prepares to check completed phrases.
+
+| Model (parameters) | Download | Languages | What to expect |
+|---|---:|---|---|
+| Whisper large-v3 (1.55B) | 3.09 GB | 100 + Auto | Handles varied accents well. Can lag behind fast speech. |
+| Distil-Whisper large-v3 (756M) | 1.52 GB | English | Smaller decoder for faster English captions. |
+| Whisper medium (769M) | 1.53 GB | 99 + Auto | Multilingual at about the size of Distil-Whisper. |
+| Whisper small (244M) | 490 MB | 99 + Auto | Less work per phrase than medium. |
+| Whisper base (74M) | 145 MB | 99 + Auto | Smallest multilingual download. |
+| Zipformer | 69 MB | English | Streams on CPU in lowercase without punctuation. |
+| Kroko | 68 MB | English | Streams on CPU with capitals and punctuation. |
+| Apple Speech | macOS-managed | Apple locales | Live captions on macOS 26 or later. |
+| Apple Speech + Whisper | Apple Speech + 3.09 GB | Compatible Apple locales | Apple captions with large-v3 corrections on macOS 26 or later. |
+
+Downloads are estimates from the [model picker](server/models.py). Whisper runs through
+WhisperKit and Core ML. Apple manages its own language downloads.
+Parameter counts (M for millions, B for billions) come from [Whisper](https://github.com/openai/whisper#available-models-and-languages)
+and [Distil-Whisper](https://huggingface.co/distil-whisper/distil-large-v3).
+
+### Whisper processing time
+
+On a Core i9-14900K, moving from Whisper medium to small saves about **1.45 seconds**
+per pass. On an M1 Max with WhisperKit, it saves about **one second**. A shorter pass
+leaves more time for the next caption.
+
+| Model | Windows CPU | Windows GPU | Mac CPU | Mac WhisperKit |
+|---|---:|---:|---:|---:|
+| Whisper large-v3 | 4,400 ms | 650 ms | 4,684 ms | 2,497 ms |
+| Distil-Whisper large-v3 | 3,610 ms | 500 ms | No data | No data |
+| Whisper medium | 2,260 ms | 550 ms | 2,683 ms | 1,362 ms |
+| Whisper small | 810 ms | 250 ms | 1,177 ms | 370 ms |
+| Whisper base | 405 ms | 55 ms | 698 ms | 136 ms |
+
+These are times for a single decode. Live caption delay also includes waiting for speech
+and updating the text. Compare models within a column because the Windows and Mac
+tests used different clips and settings.
+
+- [Windows reference times](https://github.com/desigrit/sunno/blob/master/server/hardware.py) come from the model picker. They use a Core i9-14900K (16 threads, INT8) and a Quadro RTX 8000 (CUDA, FP16) with clips lasting 2, 4 and 8 seconds. The base CPU time is an estimate.
+- [Mac measurements](https://github.com/desigrit/sunno-macos/blob/main/docs/MACOS-PORT.md#whisperkit-measured) use the same six seconds of speech on an M1 Max for both CTranslate2 on the CPU and WhisperKit with the GPU and Neural Engine.
 
 ### Spoken language and translation
 
@@ -325,24 +372,16 @@ Two things are worth knowing, because both surprised me:
 
 No captioning system is perfect, and anyone who tells you otherwise is selling something.
 
-- **The bigger models still lag, though far less than they did.** Whisper runs through Core ML
-  here, so the Neural Engine and the GPU do the work rather than the processor. Measured on an
-  M1 Max, decoding six seconds of speech at the settings the app actually uses:
-
-  | Model | Processor | Neural Engine | Keeps up? |
-  |---|---|---|---|
-  | Whisper base | 0.7 s | **0.14 s** | yes |
-  | Whisper small | 1.2 s | **0.37 s** | yes |
-  | Whisper medium | 2.7 s | **1.4 s** | no |
-  | Whisper large-v3 | 4.7 s | **2.5 s** | no |
-  | Zipformer, Kroko | streaming | streaming | yes |
+- **The bigger models still lag.** On an M1 Max, Whisper base and small both stayed under
+  one second per pass. Medium and large-v3 took longer. See the [processing times](#whisper-processing-time)
+  for each model. Zipformer and Kroko stream as you speak.
 
   `small` is the sweet spot: accurate enough for most rooms and comfortably ahead of the
   conversation. `large-v3` is the most accurate on accented speech and you will see it arrive
   late.
 
   **The delay estimates in the model picker are the measured ones**, taken on an M1 Max, and
-  they are what the table above says. They are not rescaled for a faster Mac, because the
+  they match the WhisperKit column in the table above. They are not rescaled for a faster Mac, because the
   benchmark the app has measures the processor and says nothing about the Neural Engine,
   so a newer machine is quoted these figures until it has run the model once, after which the
   picker quotes what that machine has actually been seen doing.
